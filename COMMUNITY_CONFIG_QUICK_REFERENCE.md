@@ -1,13 +1,13 @@
 # Community Configuration - Quick Reference
 
-## 🚀 Quick Start
+## Quick Start
 
 1. **Access**: Click "Community Config" in sidebar
 2. **Validate**: Always click "Validate" before saving
 3. **Save**: Click "Save Changes" to apply
 4. **Reset**: Use "Reset" to return to defaults
 
-## 📊 Key Parameters
+## Key Parameters
 
 ### Community Size
 - **Total Households**: 1 - 10,000
@@ -33,7 +33,7 @@
 - **Trading Volume**: 0% - 100% (typically 10-20%)
 - **Energy Price**: 0 - 2 €/kWh
 
-## ⚠️ Common Issues & Fixes
+## Common Issues & Fixes
 
 | Issue | Fix |
 |-------|-----|
@@ -42,7 +42,7 @@
 | Regional scaling > 1% | Reduce to 0.0001 (0.01%) |
 | Solar capacity > 2x consumption | Review solar capacity or increase consumption |
 
-## 🎯 Typical Values
+## Typical Values
 
 ### Small Community (100-500 households)
 - Total Households: 200-500
@@ -65,7 +65,7 @@
 - Average Consumption: 4-5 kW per household
 - Regional Scaling: 0.0005
 
-## 🔧 Step-by-Step Setup
+## Step-by-Step Setup
 
 1. **Community Tab**: Enter household count and size
 2. **Solar Tab**: Count solar households and set capacity
@@ -75,7 +75,7 @@
 6. **Validate**: Check for issues and warnings
 7. **Save**: Apply changes to dashboard
 
-## 📈 Real-time Metrics
+## Real-time Metrics
 
 Watch these metrics update as you configure:
 - **Total Population**: Households × Average Size
@@ -84,7 +84,7 @@ Watch these metrics update as you configure:
 - **Total Consumption**: Total Households × Average Consumption
 - **Total Battery Capacity**: Total Households × Battery per Household
 
-## 🆘 Emergency Reset
+## Emergency Reset
 
 If configuration gets messed up:
 1. Click **"Reset"** button

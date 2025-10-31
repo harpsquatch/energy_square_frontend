@@ -272,14 +272,14 @@ If you encounter issues:
 
 ## Best Practices Summary
 
-### Do's ✅
+### Do's 
 - Use actual data from your community
 - Validate configuration before saving
 - Start with conservative estimates
 - Update when community changes
 - Monitor dashboard after changes
 
-### Don'ts ❌
+### Don'ts 
 - Don't guess parameter values
 - Don't ignore validation warnings
 - Don't set unrealistic values
