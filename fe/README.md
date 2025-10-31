@@ -2,7 +2,7 @@
 
 A modern, professional Next.js application for smart energy management and grid integration.
 
-## 🚀 Features
+## Features
 
 - **Smart Energy Management**: Monitor and control energy consumption
 - **Grid Integration**: Connect with smart grid systems
@@ -12,7 +12,7 @@ A modern, professional Next.js application for smart energy management and grid 
 - **Device Management**: Control connected energy devices
 - **Rewards System**: Earn points for sustainable energy practices
 
-## 🛠️ Tech Stack
+## Tech Stack
 
 - **Framework**: Next.js 16 with App Router
 - **Language**: TypeScript
@@ -23,7 +23,7 @@ A modern, professional Next.js application for smart energy management and grid 
 - **Charts**: Recharts for data visualization
 - **Forms**: React Hook Form with Zod validation
 
-## 📁 Project Structure
+## Project Structure
 
 ```
 fe/
@@ -43,7 +43,7 @@ fe/
 └── public/                 # Static assets
 ```
 
-## 🎨 Design System
+## Design System
 
 The application uses a centralized design system located in `lib/design-system.ts`. This file contains:
 
@@ -61,7 +61,7 @@ The application uses a centralized design system located in `lib/design-system.t
 3. **Responsive**: Mobile-first design approach
 4. **Performance**: Optimized for fast loading and smooth interactions
 
-## 🚀 Getting Started
+## Getting Started
 
 ### Prerequisites
 
@@ -112,7 +112,7 @@ pnpm test:watch
 pnpm test:coverage
 ```
 
-## 🧪 Testing
+## Testing
 
 The project uses Jest and React Testing Library for testing:
 
@@ -120,24 +120,24 @@ The project uses Jest and React Testing Library for testing:
 - **Integration Tests**: Component interactions
 - **Coverage**: Minimum 70% coverage threshold
 
-## 📝 Code Quality
+## Code Quality
 
 - **ESLint**: Code linting with TypeScript support
 - **Prettier**: Code formatting
 - **TypeScript**: Static type checking
 - **Husky**: Git hooks for quality checks
 
-## 🎯 Contributing
+## Contributing
 
 1. Follow the established code style
 2. Write tests for new features
 3. Update documentation as needed
 4. Ensure all checks pass before submitting
 
-## 📄 License
+## License
 
 MIT License - see LICENSE file for details
 
-## 🤝 Support
+## Support
 
 For support and questions, please contact the development team.
