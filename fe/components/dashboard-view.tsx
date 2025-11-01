@@ -46,21 +46,18 @@ import {
   Loader2
 } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { useCommunityDashboardData, useEnergyTrends, useDemandResponse, useGridTelemetry } from "@/hooks/use-api-data"
+import { useCommunityDashboardData } from "@/hooks/use-api-data"
 
 export function DashboardView() {
   const [timeRange, setTimeRange] = useState<"24h" | "7d" | "30d">("24h")
 
-  // Fetch data from backend API
-  const { data: communityData, loading: communityLoading, error: communityError, refresh: refreshCommunity } = useCommunityDashboardData()
+  // Fetch data from backend API - single call gets all CSV data
   const daysForRange = timeRange === "24h" ? 1 : timeRange === "7d" ? 7 : 30
-  const { data: energyTrends, loading: trendsLoading, error: trendsError } = useEnergyTrends(daysForRange)
-  const { data: drData } = useDemandResponse() as any
-  const { data: telemetry } = useGridTelemetry() as any
+  const { data: communityData, loading: communityLoading, error: communityError, refresh: refreshCommunity } = useCommunityDashboardData(daysForRange)
 
   // Loading state
-  const isLoading = communityLoading || trendsLoading
-  const hasError = communityError || trendsError
+  const isLoading = communityLoading
+  const hasError = communityError
 
   // Refresh all data
   const refreshAllData = async () => {
@@ -86,7 +83,8 @@ export function DashboardView() {
     daily: { generation: 0, consumption: 0, net: 0 }
   }
 
-  // Transform energy trends data for charts
+  // Transform energy trends data for charts (from communityData)
+  const energyTrends = (communityData as any)?.energy_trends || []
   const energyFlowData = energyTrends && Array.isArray(energyTrends) ? energyTrends.map((trend: any) => {
     const d = new Date(trend.date)
     const label = timeRange === "24h"
@@ -114,14 +112,14 @@ export function DashboardView() {
     const solar = Number(sourceData.solar || 0)
     const grid = Number(sourceData.grid || 0)
     const totalPower = solar + grid
-
+    
     if (totalPower === 0) {
       return [
         { name: "Solar", value: 50, color: "#fbbf24", capacity: "0 kW" },
         { name: "Grid", value: 50, color: "#34d399", capacity: "0 kW" }
       ]
     }
-
+    
     return [
       { 
         name: "Solar", 
@@ -170,28 +168,21 @@ export function DashboardView() {
     gridHealth: "unknown"
   }
 
-  // Demand Response metrics (aggregates, signals, recommendations)
-  const drAggGen = Math.round(drData?.aggregate_generation_kw || 0)
-  const drAggCons = Math.round(drData?.aggregate_consumption_kw || 0)
-  const drNet = Math.round(drData?.net_balance_kw || 0)
-  const drPotential = Math.round(drData?.aggregate_potential_shed_kw || 0)
-  const drPrice = drData?.price_signal_eur_kwh ? Number(drData.price_signal_eur_kwh).toFixed(3) : "0.000"
-  const drAlerts: string[] = Array.isArray(drData?.alerts) ? drData.alerts : []
-  const drRecs: string[] = Array.isArray(drData?.recommendations) ? drData.recommendations : []
+  // Demand Response removed - data not available
 
   // 4. Participation Summary
   const participation = communityData ? {
-    activeMembers: communityData.participation_summary.active_members,
-    tierDistribution: [
-      { tier: "Gold", count: Math.round(communityData.participation_summary.active_members * communityData.participation_summary.contribution_tiers.gold), percentage: Math.round(communityData.participation_summary.contribution_tiers.gold * 100) },
-      { tier: "Silver", count: Math.round(communityData.participation_summary.active_members * communityData.participation_summary.contribution_tiers.silver), percentage: Math.round(communityData.participation_summary.contribution_tiers.silver * 100) },
-      { tier: "Bronze", count: Math.round(communityData.participation_summary.active_members * communityData.participation_summary.contribution_tiers.bronze), percentage: Math.round(communityData.participation_summary.contribution_tiers.bronze * 100) },
-    ],
+    activeMembers: communityData.participation_summary?.active_members || 0,
+    tierDistribution: communityData.participation_summary?.contribution_tiers ? [
+      { tier: "Gold", count: Math.round((communityData.participation_summary.active_members || 0) * (communityData.participation_summary.contribution_tiers.gold || 0)), percentage: Math.round((communityData.participation_summary.contribution_tiers.gold || 0) * 100) },
+      { tier: "Silver", count: Math.round((communityData.participation_summary.active_members || 0) * (communityData.participation_summary.contribution_tiers.silver || 0)), percentage: Math.round((communityData.participation_summary.contribution_tiers.silver || 0) * 100) },
+      { tier: "Bronze", count: Math.round((communityData.participation_summary.active_members || 0) * (communityData.participation_summary.contribution_tiers.bronze || 0)), percentage: Math.round((communityData.participation_summary.contribution_tiers.bronze || 0) * 100) },
+    ] : [],
     demandResponse: {
-      currentEngagement: Math.round((drData?.engagement || 0) * 100), // % from DR service
-      historicalAverage: Math.round((drData?.engagement || 0) * 100), // placeholder until history available
-      activeEvents: Array.isArray(drData?.active_events) ? drData.active_events.length : 0,
-      totalParticipants: Math.round(communityData.participation_summary.active_members * (drData?.engagement || 0))
+      currentEngagement: 0, // Not available
+      historicalAverage: 0, // Not available
+      activeEvents: 0, // Not available
+      totalParticipants: 0 // Not available
     }
   } : {
     activeMembers: 0,
@@ -200,11 +191,11 @@ export function DashboardView() {
   }
 
   // 5. Carbon Metrics
-  const carbonMetrics = communityData ? {
-    todayOffset: Math.round(communityData.carbon_metrics.total_offset_kg), // kg CO₂
-    cumulativeOffset: Math.round(communityData.carbon_metrics.cumulative_offset_kg || 0), // kg CO₂ over 30 days
-    baselineComparison: Math.round(communityData.carbon_metrics.baseline_comparison * 100), // % reduction vs fossil grid
-    communityRank: communityData.carbon_metrics.regional_rank, // in regional rankings
+  const carbonMetrics = communityData?.carbon_metrics ? {
+    todayOffset: Math.round((communityData.carbon_metrics as any).today_offset_kg || 0), // kg CO₂
+    cumulativeOffset: Math.round((communityData.carbon_metrics as any).cumulative_offset_kg || 0), // kg CO₂ over 30 days
+    baselineComparison: (communityData.carbon_metrics as any).vs_fossil_grid_reduction_pct ? Math.round((communityData.carbon_metrics as any).vs_fossil_grid_reduction_pct * 100) : 0, // % reduction vs fossil grid
+    communityRank: (communityData.carbon_metrics as any).regional_rank || 0, // in regional rankings
   } : {
     todayOffset: 0,
     cumulativeOffset: 0,
@@ -213,21 +204,23 @@ export function DashboardView() {
   }
 
   // 6. Marketplace Activity (using community data instead)
-  const marketplace = communityData ? {
-    volumeTraded: Math.round(communityData.marketplace_activity.volume_traded_kwh), // kWh today
-    currencyVolume: Math.round(communityData.marketplace_activity.volume_traded_currency), // $ today
+  const marketplace = communityData && communityData.marketplace_activity ? {
+    volumeTraded: Math.round(communityData.marketplace_activity.volume_traded_kwh || 0), // kWh today
+    currencyVolume: Math.round(communityData.marketplace_activity.volume_traded_currency || 0), // $ today
     tradesCount: communityData.marketplace_activity.number_of_trades || 0,
     priceRange: { 
       min: 0.15, // Default price range
       max: 0.35, 
       current: 0.25 
     },
-    topTraders: (communityData.marketplace_activity.top_traders || []).map((trader: any, index: number) => ({
+    topTraders: Array.isArray(communityData.marketplace_activity.top_traders) 
+      ? communityData.marketplace_activity.top_traders.map((trader: any, index: number) => ({
       id: trader.name,
       volume: Math.round(trader.volume),
       trades: Math.round(trader.volume / 50), // Estimate trades
       rank: trader.rank
     }))
+      : []
   } : {
     volumeTraded: 0,
     currencyVolume: 0,
@@ -317,7 +310,7 @@ export function DashboardView() {
             <Alert className="mt-4 border-red-500/50 bg-red-500/10">
               <AlertTriangle className="h-4 w-4" />
               <AlertDescription>
-                <strong>Data Loading Error:</strong> {communityError || trendsError}
+                <strong>Data Loading Error:</strong> {communityError}
                 <br />
                 <span className="text-sm text-muted-foreground">
                   Some data may not be available. Click "Refresh Data" to retry.
@@ -611,22 +604,22 @@ export function DashboardView() {
           <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
             <div className="text-center p-4 bg-background rounded-lg">
               <p className="text-sm text-muted-foreground mb-1">Frequency</p>
-              <p className="text-2xl font-bold">{telemetry?.frequency_hz?.toFixed(2) ?? '—'} Hz</p>
+              <p className="text-2xl font-bold">{((communityData?.grid_interaction as any)?.frequency_hz)?.toFixed(2) ?? '—'} Hz</p>
               <p className="text-xs text-muted-foreground">Nominal: 50.00 Hz</p>
             </div>
             <div className="text-center p-4 bg-background rounded-lg">
               <p className="text-sm text-muted-foreground mb-1">Voltage</p>
-              <p className="text-2xl font-bold">{telemetry?.voltage_v?.toFixed(1) ?? '—'} V</p>
+              <p className="text-2xl font-bold">{((communityData?.grid_interaction as any)?.voltage_v)?.toFixed(1) ?? '—'} V</p>
               <p className="text-xs text-muted-foreground">Nominal: 230 V</p>
             </div>
             <div className="text-center p-4 bg-background rounded-lg">
               <p className="text-sm text-muted-foreground mb-1">Grid Load</p>
-              <p className="text-2xl font-bold">{telemetry?.load_pct != null ? `${Math.round(telemetry.load_pct)}%` : '—'}</p>
+              <p className="text-2xl font-bold">{((communityData?.grid_interaction as any)?.grid_load_pct) != null ? `${Math.round((communityData?.grid_interaction as any)?.grid_load_pct)}%` : '—'}</p>
               <p className="text-xs text-muted-foreground">Capacity utilization</p>
             </div>
             <div className="text-center p-4 bg-background rounded-lg">
               <p className="text-sm text-muted-foreground mb-1">Renewable %</p>
-              <p className="text-2xl font-bold text-green-500">{telemetry?.renewable_pct != null ? `${Math.round(telemetry.renewable_pct)}%` : '—'}</p>
+              <p className="text-2xl font-bold text-green-500">{((communityData?.grid_interaction as any)?.renewable_pct) != null ? `${Math.round((communityData?.grid_interaction as any)?.renewable_pct)}%` : '—'}</p>
               <p className="text-xs text-muted-foreground">Of total supply</p>
             </div>
           </div>
@@ -638,45 +631,33 @@ export function DashboardView() {
           <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-4">
             <div className="text-center p-4 bg-background rounded-lg">
               <p className="text-sm text-muted-foreground mb-1">Aggregate Generation</p>
-              <p className="text-2xl font-bold text-green-500">{drAggGen} kW</p>
+              <p className="text-2xl font-bold text-green-500">0 kW</p>
             </div>
             <div className="text-center p-4 bg-background rounded-lg">
               <p className="text-sm text-muted-foreground mb-1">Aggregate Consumption</p>
-              <p className="text-2xl font-bold text-blue-500">{drAggCons} kW</p>
+              <p className="text-2xl font-bold text-blue-500">0 kW</p>
             </div>
             <div className="text-center p-4 bg-background rounded-lg">
               <p className="text-sm text-muted-foreground mb-1">Net Balance</p>
-              <p className={cn("text-2xl font-bold", drNet >= 0 ? "text-green-500" : "text-red-500")}>{drNet} kW</p>
+              <p className={cn("text-2xl font-bold", "text-gray-500")}>0 kW</p>
             </div>
             <div className="text-center p-4 bg-background rounded-lg">
               <p className="text-sm text-muted-foreground mb-1">Potential Shed</p>
-              <p className="text-2xl font-bold text-orange-500">{drPotential} kW</p>
+              <p className="text-2xl font-bold text-orange-500">0 kW</p>
             </div>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="p-4 bg-background rounded-lg border border-border">
               <p className="text-sm text-muted-foreground mb-2">Price Signal</p>
-              <p className="text-xl font-semibold">€{drPrice}/kWh</p>
+              <p className="text-xl font-semibold">€0.000/kWh</p>
             </div>
             <div className="p-4 bg-background rounded-lg border border-border">
               <p className="text-sm text-muted-foreground mb-2">Recommendations</p>
               <ul className="list-disc ml-5 text-sm space-y-1">
-                {(drRecs.length ? drRecs : ["No recommendations at this time."]).map((r, i) => (
-                  <li key={i}>{r}</li>
-                ))}
+                <li>No recommendations available</li>
               </ul>
             </div>
           </div>
-          {drAlerts.length > 0 && (
-            <div className="mt-4 space-y-2">
-              {drAlerts.map((msg, i) => (
-                <Alert key={i} className="border-yellow-500/50 bg-yellow-500/10">
-                  <AlertTriangle className="h-4 w-4" />
-                  <AlertDescription>{msg}</AlertDescription>
-                </Alert>
-              ))}
-            </div>
-          )}
         </Card>
 
         {/* 5. Carbon Metrics */}

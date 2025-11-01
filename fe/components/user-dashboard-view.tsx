@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import {
   BarChart,
   Bar,
@@ -45,13 +45,42 @@ import {
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useUserDashboard } from "@/hooks/use-api-data"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { apiClient } from "@/lib/api-client"
 
 export function UserDashboardView() {
   const [timeRange, setTimeRange] = useState<"today" | "week" | "month">("today")
   const [demandResponseOptIn, setDemandResponseOptIn] = useState(true)
+  const [selectedUserId, setSelectedUserId] = useState<string>("user_001")
+  const [initializing, setInitializing] = useState(false)
+  const [usersList, setUsersList] = useState<any[]>([])
   
-  // Fetch user dashboard data from backend
-  const { data: userData, loading, error } = useUserDashboard('demo')
+  // Fetch user dashboard data from backend - includes users list on first load
+  const { data: userData, loading, error, refresh } = useUserDashboard(selectedUserId, selectedUserId === "user_001") as any
+  
+  // Extract users list from first API response and cache it
+  useEffect(() => {
+    if (userData?.available_users && usersList.length === 0) {
+      setUsersList(userData.available_users)
+    }
+  }, [userData, usersList.length])
+  
+  const users = usersList.length > 0 ? usersList : []
+  
+  // Initialize sample users if none exist
+  const handleInitializeUsers = async () => {
+    setInitializing(true)
+    try {
+      await apiClient.initializeSampleUsers()
+      setTimeout(() => {
+        window.location.reload()
+      }, 1000)
+    } catch (err) {
+      console.error("Failed to initialize users:", err)
+    } finally {
+      setInitializing(false)
+    }
+  }
 
   // 1. Energy Balance (Today) - from backend
   const energyBalance = userData ? {
@@ -198,8 +227,53 @@ export function UserDashboardView() {
       <div className="max-w-7xl mx-auto">
         {/* Header */}
         <div className="mb-6">
-          <h1 className="text-3xl font-bold text-foreground mb-2">Member Dashboard</h1>
-          <p className="text-muted-foreground">Your personal energy performance and community participation</p>
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h1 className="text-3xl font-bold text-foreground mb-2">Member Dashboard</h1>
+              <p className="text-muted-foreground">Your personal energy performance and community participation</p>
+            </div>
+            <div className="flex items-center gap-3">
+              {users.length === 0 ? (
+                <Button 
+                  onClick={handleInitializeUsers}
+                  disabled={initializing}
+                  variant="outline"
+                >
+                  {initializing ? (
+                    <>
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      Initializing...
+                    </>
+                  ) : (
+                    "Initialize Sample Users"
+                  )}
+                </Button>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <label className="text-sm text-muted-foreground">Select User:</label>
+                  <Select value={selectedUserId} onValueChange={setSelectedUserId}>
+                    <SelectTrigger className="w-48">
+                      <SelectValue placeholder="Select a user" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {users.map((user: any) => (
+                        <SelectItem key={user.user_id} value={user.user_id}>
+                          {user.name} ({user.user_id})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+            </div>
+          </div>
+          {userData && (
+            <div className="flex items-center gap-4 text-sm text-muted-foreground">
+              <span>📍 {userData.location || "Unknown Location"}</span>
+              <span>☀️ {userData.solar_capacity_kw?.toFixed(1) || "0"} kW Solar</span>
+              <span>🔋 {userData.battery_capacity_kwh?.toFixed(1) || "0"} kWh Battery</span>
+            </div>
+          )}
         </div>
 
         {/* 1. Energy Balance (Today) */}
@@ -315,7 +389,7 @@ export function UserDashboardView() {
           <div>
             <h3 className="text-sm font-medium text-foreground mb-3">Recent Transactions</h3>
             <div className="space-y-2">
-              {financials.transactions.slice(0, 5).map((tx, index) => (
+              {financials.transactions.slice(0, 5).map((tx: any, index: number) => (
                 <div key={index} className="flex justify-between items-center p-3 bg-background rounded-lg">
                   <div className="flex items-center gap-3">
                     <div className={cn(
@@ -434,7 +508,7 @@ export function UserDashboardView() {
           <h2 className="text-xl font-semibold text-foreground mb-4">System Alerts & Actions</h2>
           <div className="space-y-3">
             {alerts.length > 0 ? (
-              alerts.map((alert) => (
+              alerts.map((alert: any) => (
                 <Alert key={alert.id} className={cn(
                   alert.type === "warning" && "border-yellow-500/50 bg-yellow-500/10",
                   alert.type === "info" && "border-blue-500/50 bg-blue-500/10",

@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
-from app.db.database import connect_to_mongo, close_mongo_connection
+# Lazy import MongoDB to avoid hanging on Windows
 from app.routers.main import api_router
 import logging
 
@@ -39,7 +39,16 @@ app.include_router(api_router, prefix=settings.API_V1_STR)
 async def startup_event():
     """Startup event handler"""
     logger.info("Starting up Energy Square API...")
+    try:
+        # Lazy import to avoid hanging on Windows during module import
+        from app.db.database import connect_to_mongo
     await connect_to_mongo()
+    except Exception as e:
+        logger.warning(f"MongoDB connection skipped: {e}. App will continue with CSV-based services.")
+    except KeyboardInterrupt:
+        raise
+    except Exception as e:
+        logger.warning(f"MongoDB import/connection issue: {e}. App will continue with CSV-based services.")
     logger.info("Energy Square API started successfully!")
 
 
@@ -47,7 +56,11 @@ async def startup_event():
 async def shutdown_event():
     """Shutdown event handler"""
     logger.info("Shutting down Energy Square API...")
+    try:
+        from app.db.database import close_mongo_connection
     await close_mongo_connection()
+    except Exception:
+        pass  # MongoDB might not be available
     logger.info("Energy Square API shut down successfully!")
 
 

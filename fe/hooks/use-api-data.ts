@@ -9,8 +9,8 @@ import { useState, useEffect } from 'react';
 import { apiClient, CommunityDashboardData } from '@/lib/api-client';
 
 
-// Community Dashboard Data Hook
-export function useCommunityDashboardData() {
+// Community Dashboard Data Hook - single call gets all CSV data (includes trends and telemetry)
+export function useCommunityDashboardData(trendsDays: number = 30) {
   const [data, setData] = useState<CommunityDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -19,7 +19,7 @@ export function useCommunityDashboardData() {
     const fetchData = async () => {
       try {
         setLoading(true);
-        const result = await apiClient.getCommunityDashboardData() as CommunityDashboardData;
+        const result = await apiClient.getCommunityDashboardData(trendsDays) as CommunityDashboardData;
         setData(result);
         setError(null);
       } catch (err) {
@@ -31,12 +31,12 @@ export function useCommunityDashboardData() {
     };
 
     fetchData();
-  }, []);
+  }, [trendsDays]);
 
   const refresh = async () => {
     try {
       setLoading(true);
-      const result = await apiClient.getCommunityDashboardData() as CommunityDashboardData;
+      const result = await apiClient.getCommunityDashboardData(trendsDays) as CommunityDashboardData;
       setData(result);
       setError(null);
     } catch (err) {
@@ -93,12 +93,7 @@ export function useApiData<T>(
   return { data, loading, error, refresh };
 }
 
-// Energy Trends Hook
-export function useEnergyTrends(days: number = 30) {
-  return useApiData(() => apiClient.getEnergyTrends(days), [days]);
-}
-
-// Debug Hooks
+// Debug Hooks (for development only)
 export function useTestCommunityData() {
   return useApiData(() => apiClient.testCommunityData());
 }
@@ -107,27 +102,13 @@ export function useDebugInfo() {
   return useApiData(() => apiClient.getDebugInfo());
 }
 
-// Demand Response Hook
-export function useDemandResponse() {
-  return useApiData(() => apiClient.getDemandResponse());
-}
-
-// Grid Telemetry Hook
-export function useGridTelemetry() {
-  return useApiData(() => apiClient.getGridTelemetry());
-}
-
-// DR Programs Hooks (scaffold)
-export function useDRPrograms() {
-  return useApiData(() => apiClient.getDRPrograms());
-}
 
 // System Notices Hooks
 export function useSystemNotices() {
   return useApiData(() => apiClient.getSystemNotices());
 }
 
-// User Dashboard Hook
-export function useUserDashboard(userId: string = 'demo') {
-  return useApiData(() => apiClient.getUserDashboard(userId), [userId]);
+// User Dashboard Hook - single call gets all user data (optionally includes users list)
+export function useUserDashboard(userId: string = 'user_001', includeUsers: boolean = false) {
+  return useApiData(() => apiClient.getUserDashboard(userId, includeUsers), [userId, includeUsers]);
 }

@@ -37,17 +37,12 @@ class ApiClient {
     }
   }
 
-  // Community Dashboard Data
-  async getCommunityDashboardData() {
-    return this.request('/community-dashboard/presentation/community-dashboard');
+  // Community Dashboard Data - single call gets all CSV data (includes trends and telemetry in grid_interaction)
+  async getCommunityDashboardData(trendsDays: number = 30) {
+    return this.request(`/community-dashboard/presentation/community-dashboard?include_trends=true&trends_days=${trendsDays}`);
   }
 
-  // Analytics Endpoints
-  async getEnergyTrends(days: number = 30) {
-    return this.request(`/community-dashboard/energy-trends?days=${days}`);
-  }
-
-  // Debug Endpoints
+  // Debug Endpoints (for development only)
   async testCommunityData() {
     return this.request('/community-dashboard/test-community');
   }
@@ -56,26 +51,6 @@ class ApiClient {
     return this.request('/community-dashboard/debug');
   }
 
-  // Demand Response
-  async getDemandResponse() {
-    return this.request('/community-dashboard/demand-response');
-  }
-
-  // Grid Telemetry
-  async getGridTelemetry() {
-    return this.request('/community-dashboard/grid-telemetry');
-  }
-
-  // DR Programs (scaffold)
-  async getDRPrograms() {
-    return this.request('/community-dashboard/demand-response/programs');
-  }
-  async createDRProgram(payload: any) {
-    return this.request('/community-dashboard/demand-response/programs', {
-      method: 'POST',
-      body: JSON.stringify(payload)
-    });
-  }
 
   // System Notices
   async getSystemNotices() {
@@ -88,9 +63,15 @@ class ApiClient {
     });
   }
 
-  // User Dashboard
-  async getUserDashboard(userId: string = 'demo') {
-    return this.request(`/user/user-dashboard?user_id=${userId}`);
+  // User Dashboard - single call gets all user data (optionally includes users list)
+  async getUserDashboard(userId: string = 'user_001', includeUsers: boolean = false) {
+    return this.request(`/user/user-dashboard?user_id=${userId}&include_users=${includeUsers}`);
+  }
+
+  async initializeSampleUsers() {
+    return this.request('/user/initialize-sample-users', {
+      method: 'POST'
+    });
   }
 
   // Health Check
