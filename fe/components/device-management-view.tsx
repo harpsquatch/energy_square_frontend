@@ -2,10 +2,14 @@
 
 import type React from "react"
 
-import { useState } from "react"
-import { Plus, Power, AlertCircle, Zap, Battery, Sun, Wind, Settings, Trash2 } from "lucide-react"
+import { useState, useEffect } from "react"
+import { Plus, Power, AlertCircle, Zap, Battery, Sun, Wind, Settings, Trash2, RefreshCw, Save, X } from "lucide-react"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { apiClient } from "@/lib/api-client"
+import { cn } from "@/lib/utils"
 
 interface Device {
   id: string
@@ -20,72 +24,130 @@ interface Device {
 }
 
 export function DeviceManagementView() {
-  const [devices, setDevices] = useState<Device[]>([
-    {
-      id: "1",
-      name: "Solar Array - Roof",
-      type: "solar",
-      status: "active",
-      capacity: 5000,
-      current: 3850,
-      efficiency: 77,
-      lastUpdated: "2 min ago",
-      icon: <Sun className="w-5 h-5" />,
-    },
-    {
-      id: "2",
-      name: "Battery Pack - Main",
-      type: "battery",
-      status: "active",
-      capacity: 10000,
-      current: 8500,
-      efficiency: 95,
-      lastUpdated: "1 min ago",
-      icon: <Battery className="w-5 h-5" />,
-    },
-    {
-      id: "3",
-      name: "Wind Turbine - Backyard",
-      type: "wind",
-      status: "active",
-      capacity: 3000,
-      current: 1200,
-      efficiency: 40,
-      lastUpdated: "3 min ago",
-      icon: <Wind className="w-5 h-5" />,
-    },
-    {
-      id: "4",
-      name: "Grid Connection",
-      type: "grid",
-      status: "active",
-      capacity: 15000,
-      current: 2300,
-      efficiency: 98,
-      lastUpdated: "Just now",
-      icon: <Zap className="w-5 h-5" />,
-    },
-  ])
-
+  const [devices, setDevices] = useState<Device[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const [selectedDevice, setSelectedDevice] = useState<Device | null>(null)
+  const [editingDevice, setEditingDevice] = useState<Device | null>(null)
+  const [editCapacity, setEditCapacity] = useState<string>("")
+  const [editStatus, setEditStatus] = useState<string>("active")
+  const [saving, setSaving] = useState(false)
 
-  const toggleDeviceStatus = (id: string) => {
-    setDevices((prev) =>
-      prev.map((device) => {
-        if (device.id === id) {
-          return {
-            ...device,
-            status: device.status === "active" ? "inactive" : "active",
-          }
-        }
-        return device
-      }),
-    )
+  // Get logged-in user ID from localStorage
+  const [memberId, setMemberId] = useState<string>("user_001")
+
+  useEffect(() => {
+    // Get member_id from localStorage
+    const storedMemberId = localStorage.getItem("member_id") || "user_001"
+    setMemberId(storedMemberId)
+    
+    // Listen for storage changes (login/logout)
+    const handleStorageChange = () => {
+      const newMemberId = localStorage.getItem("member_id") || "user_001"
+      setMemberId(newMemberId)
+      fetchDevices(newMemberId)
+    }
+    
+    window.addEventListener("storage", handleStorageChange)
+    fetchDevices(storedMemberId)
+    
+    // Auto-refresh every 30 seconds
+    const interval = setInterval(() => {
+      fetchDevices(memberId)
+    }, 30000)
+    
+    return () => {
+      window.removeEventListener("storage", handleStorageChange)
+      clearInterval(interval)
+    }
+  }, [memberId])
+
+  const fetchDevices = async (userId: string) => {
+    try {
+      setLoading(true)
+      setError(null)
+      const deviceData = await apiClient.getMemberDevices(userId) as any[]
+      
+      // Map API response to Device format
+      const mappedDevices: Device[] = deviceData.map((d: any) => ({
+        id: d.id,
+        name: d.name,
+        type: d.type,
+        status: d.status,
+        capacity: d.capacity,
+        current: d.current,
+        efficiency: d.efficiency,
+        lastUpdated: d.lastUpdated,
+        icon: d.type === "solar" ? <Sun className="w-5 h-5" /> :
+              d.type === "battery" ? <Battery className="w-5 h-5" /> :
+              d.type === "grid" ? <Zap className="w-5 h-5" /> :
+              <Wind className="w-5 h-5" />
+      }))
+      
+      setDevices(mappedDevices)
+    } catch (err: any) {
+      console.error("Error fetching devices:", err)
+      setError(err.message || "Failed to load devices")
+    } finally {
+      setLoading(false)
+    }
   }
 
-  const deleteDevice = (id: string) => {
-    setDevices((prev) => prev.filter((device) => device.id !== id))
-    setSelectedDevice(null)
+  const handleEdit = (device: Device) => {
+    setEditingDevice(device)
+    setEditCapacity(device.capacity.toString())
+    setEditStatus(device.status)
+  }
+
+  const handleCancelEdit = () => {
+    setEditingDevice(null)
+    setEditCapacity("")
+    setEditStatus("active")
+  }
+
+  const handleSave = async () => {
+    if (!editingDevice) return
+    
+    try {
+      setSaving(true)
+      const capacity = parseFloat(editCapacity)
+      if (isNaN(capacity) || capacity < 0) {
+        setError("Invalid capacity value")
+        return
+      }
+      
+      await apiClient.updateDevice(memberId, editingDevice.id, {
+        capacity: capacity,
+        status: editStatus
+      })
+      
+      // Refresh devices after update
+      await fetchDevices(memberId)
+      setEditingDevice(null)
+      setEditCapacity("")
+      setEditStatus("active")
+    } catch (err: any) {
+      console.error("Error updating device:", err)
+      setError(err.message || "Failed to update device")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const toggleDeviceStatus = async (id: string) => {
+    const device = devices.find(d => d.id === id)
+    if (!device) return
+    
+    try {
+      const newStatus = device.status === "active" ? "inactive" : "active"
+      await apiClient.updateDevice(memberId, id, {
+        status: newStatus
+      })
+      await fetchDevices(memberId)
+    } catch (err: any) {
+      console.error("Error toggling device status:", err)
+      setError(err.message || "Failed to toggle device status")
+    }
   }
 
   const getStatusColor = (status: string) => {
@@ -237,11 +299,12 @@ export function DeviceManagementView() {
                       size="sm"
                       onClick={(e) => {
                         e.stopPropagation()
-                        deleteDevice(device.id)
+                        handleEdit(device)
                       }}
-                      className="h-8 w-8 p-0 hover:text-destructive"
+                      className="h-8 w-8 p-0"
+                      disabled={loading}
                     >
-                      <Trash2 className="w-4 h-4" />
+                      <Settings className="w-4 h-4" />
                     </Button>
                   </div>
                 </div>
@@ -301,10 +364,61 @@ export function DeviceManagementView() {
                     </div>
                   )}
 
-                  <Button className="w-full bg-primary hover:bg-primary/90 text-primary-foreground">
-                    <Settings className="w-4 h-4 mr-2" />
-                    Configure Device
-                  </Button>
+                  {editingDevice?.id === selectedDevice.id ? (
+                    <div className="space-y-4 pt-4 border-t border-border">
+                      <div>
+                        <Label htmlFor="capacity">Capacity (W)</Label>
+                        <Input
+                          id="capacity"
+                          type="number"
+                          value={editCapacity}
+                          onChange={(e) => setEditCapacity(e.target.value)}
+                          className="mt-1"
+                          min="0"
+                          step="100"
+                        />
+                      </div>
+                      <div>
+                        <Label htmlFor="status">Status</Label>
+                        <select
+                          id="status"
+                          value={editStatus}
+                          onChange={(e) => setEditStatus(e.target.value)}
+                          className="mt-1 w-full px-3 py-2 bg-background border border-border rounded-md text-foreground"
+                        >
+                          <option value="active">Active</option>
+                          <option value="inactive">Inactive</option>
+                        </select>
+                      </div>
+                      <div className="flex gap-2">
+                        <Button
+                          className="flex-1 bg-primary hover:bg-primary/90 text-primary-foreground"
+                          onClick={handleSave}
+                          disabled={saving}
+                        >
+                          <Save className="w-4 h-4 mr-2" />
+                          {saving ? "Saving..." : "Save"}
+                        </Button>
+                        <Button
+                          variant="outline"
+                          className="flex-1"
+                          onClick={handleCancelEdit}
+                          disabled={saving}
+                        >
+                          <X className="w-4 h-4 mr-2" />
+                          Cancel
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <Button
+                      className="w-full bg-primary hover:bg-primary/90 text-primary-foreground"
+                      onClick={() => handleEdit(selectedDevice)}
+                    >
+                      <Settings className="w-4 h-4 mr-2" />
+                      Edit Device
+                    </Button>
+                  )}
                 </div>
               </Card>
             ) : (

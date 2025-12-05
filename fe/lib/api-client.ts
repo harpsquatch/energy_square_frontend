@@ -37,6 +37,11 @@ class ApiClient {
     }
   }
 
+  // Get model status and configuration warnings
+  async getModelStatus(): Promise<any> {
+    return this.request('/community-dashboard/model/status');
+  }
+
   // Community Dashboard Data - single call gets all CSV data (includes trends and telemetry in grid_interaction)
   async getCommunityDashboardData(trendsDays: number = 30) {
     return this.request(`/community-dashboard/presentation/community-dashboard?include_trends=true&trends_days=${trendsDays}`);
@@ -68,15 +73,116 @@ class ApiClient {
     return this.request(`/user/user-dashboard?user_id=${userId}&include_users=${includeUsers}`);
   }
 
-  async initializeSampleUsers() {
-    return this.request('/user/initialize-sample-users', {
-      method: 'POST'
-    });
-  }
 
   // Health Check
   async healthCheck() {
     return this.request('/health');
+  }
+
+  // Marketplace API Methods
+  async getMarketplaceOffers() {
+    return this.request('/marketplace/offers');
+  }
+
+  async createTradeOffer(payload: {
+    seller_id: string;
+    available_surplus_kw: number;
+    price_per_kwh: number;
+    time_blocks: string[];
+  }) {
+    return this.request('/marketplace/offers', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  }
+
+  async getMarketplaceRequests() {
+    return this.request('/marketplace/requests');
+  }
+
+  async createTradeRequest(payload: {
+    buyer_id: string;
+    required_energy_kwh: number;
+    max_price_per_kwh: number;
+    time_blocks: string[];
+    preferred_seller_id?: string;
+  }) {
+    return this.request('/marketplace/requests', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  }
+
+  async executeTrade(payload: {
+    offer_id: string;
+    request_id: string;
+    energy_kwh: number;
+  }) {
+    return this.request('/marketplace/trades', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  }
+
+  async getMemberTrades(memberId: string) {
+    return this.request(`/marketplace/trades/${memberId}`);
+  }
+
+  async getAllTrades(memberId?: string, statusFilter?: string) {
+    const params = new URLSearchParams();
+    if (memberId) params.append('member_id', memberId);
+    if (statusFilter) params.append('status_filter', statusFilter);
+    const query = params.toString() ? `?${params.toString()}` : '';
+    return this.request(`/marketplace/trades${query}`);
+  }
+
+  async getMemberSurplus(memberId: string) {
+    return this.request(`/marketplace/surplus/${memberId}`);
+  }
+
+  async getMarketplaceStats() {
+    return this.request('/marketplace/stats');
+  }
+
+  async getUserProfile(memberId: string) {
+    return this.request(`/marketplace/user/${memberId}/profile`);
+  }
+
+  async getEnergyCredits(memberId: string) {
+    return this.request(`/marketplace/user/${memberId}/credits`);
+  }
+
+  async withdrawEnergyCredits(memberId: string, amount: number) {
+    return this.request(`/marketplace/user/${memberId}/withdraw`, {
+      method: 'POST',
+      body: JSON.stringify({ amount }),
+    });
+  }
+
+  async buyEnergyCredits(memberId: string, amount: number) {
+    return this.request(`/marketplace/user/${memberId}/buy-credits`, {
+      method: 'POST',
+      body: JSON.stringify({ amount }),
+    });
+  }
+
+  // Device Management
+  async getMemberDevices(memberId: string): Promise<any[]> {
+    return this.request(`/user/devices/${memberId}`);
+  }
+
+  async updateDevice(memberId: string, deviceId: string, updates: {
+    capacity?: number;
+    status?: string;
+    metadata?: any;
+  }): Promise<any> {
+    return this.request(`/user/devices/${memberId}/${deviceId}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        device_id: deviceId,
+        ...updates
+      }),
+    });
   }
 }
 
@@ -96,6 +202,8 @@ export interface CommunityDashboardData {
       history_24h: number;
     };
     net: number;
+    grid_import_kw?: number;
+    grid_export_kw?: number;
     source_breakdown: {
       solar: number;
       wind: number;

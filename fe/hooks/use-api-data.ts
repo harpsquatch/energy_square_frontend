@@ -93,6 +93,11 @@ export function useApiData<T>(
   return { data, loading, error, refresh };
 }
 
+// Model Status Hook - checks for configuration warnings
+export function useModelStatus() {
+  return useApiData(() => apiClient.getModelStatus());
+}
+
 // Debug Hooks (for development only)
 export function useTestCommunityData() {
   return useApiData(() => apiClient.testCommunityData());
@@ -109,6 +114,41 @@ export function useSystemNotices() {
 }
 
 // User Dashboard Hook - single call gets all user data (optionally includes users list)
-export function useUserDashboard(userId: string = 'user_001', includeUsers: boolean = false) {
-  return useApiData(() => apiClient.getUserDashboard(userId, includeUsers), [userId, includeUsers]);
+export function useUserDashboard(userId: string = 'user_001', includeUsers: boolean = false, autoRefresh: boolean = true) {
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchData = async () => {
+    try {
+      setLoading(true);
+      const result = await apiClient.getUserDashboard(userId, includeUsers);
+      setData(result);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to fetch user dashboard data');
+      console.error('User dashboard data fetch error:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchData();
+    
+    // Auto-refresh every 10 seconds if enabled
+    if (autoRefresh) {
+      const interval = setInterval(() => {
+        fetchData();
+      }, 10000); // Refresh every 10 seconds
+      
+      return () => clearInterval(interval);
+    }
+  }, [userId, includeUsers, autoRefresh]);
+
+  const refresh = async () => {
+    await fetchData();
+  };
+
+  return { data, loading, error, refresh };
 }

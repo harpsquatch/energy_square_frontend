@@ -41,58 +41,89 @@ import {
   CheckCircle,
   XCircle,
   Info,
-  Loader2
+  Loader2,
+  RefreshCw
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useUserDashboard } from "@/hooks/use-api-data"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { apiClient } from "@/lib/api-client"
 
 export function UserDashboardView() {
   const [timeRange, setTimeRange] = useState<"today" | "week" | "month">("today")
   const [demandResponseOptIn, setDemandResponseOptIn] = useState(true)
-  const [selectedUserId, setSelectedUserId] = useState<string>("user_001")
-  const [initializing, setInitializing] = useState(false)
-  const [usersList, setUsersList] = useState<any[]>([])
   
-  // Fetch user dashboard data from backend - includes users list on first load
-  const { data: userData, loading, error, refresh } = useUserDashboard(selectedUserId, selectedUserId === "user_001") as any
+  // Get logged-in user's member_id from localStorage - make it reactive
+  const [loggedInMemberId, setLoggedInMemberId] = useState<string>('user_001')
   
-  // Extract users list from first API response and cache it
   useEffect(() => {
-    if (userData?.available_users && usersList.length === 0) {
-      setUsersList(userData.available_users)
+    const getMemberId = () => {
+      if (typeof window === 'undefined') return 'user_001'
+      const memberId = localStorage.getItem('member_id')
+      const userId = localStorage.getItem('user_id')
+      const result = memberId || userId || 'user_001'
+      console.log('[UserDashboard] Reading member_id from localStorage:', { memberId, userId, result })
+      return result
     }
-  }, [userData, usersList.length])
-  
-  const users = usersList.length > 0 ? usersList : []
-  
-  // Initialize sample users if none exist
-  const handleInitializeUsers = async () => {
-    setInitializing(true)
-    try {
-      await apiClient.initializeSampleUsers()
-      setTimeout(() => {
-        window.location.reload()
-      }, 1000)
-    } catch (err) {
-      console.error("Failed to initialize users:", err)
-    } finally {
-      setInitializing(false)
+    
+    // Set initial value
+    const memberId = getMemberId()
+    setLoggedInMemberId(memberId)
+    console.log('[UserDashboard] Initial member_id set to:', memberId)
+    
+    // Listen for storage changes (when user logs in/out in another tab)
+    const handleStorageChange = (e: StorageEvent) => {
+      if (e.key === 'member_id' || e.key === 'user_id') {
+        const newMemberId = getMemberId()
+        console.log('[UserDashboard] Storage changed, updating member_id to:', newMemberId)
+        setLoggedInMemberId(newMemberId)
+      }
     }
-  }
+    
+    // Also check periodically in case localStorage was updated in same tab
+    // Use a ref to track the current value to avoid stale closure
+    let currentValue = memberId
+    const interval = setInterval(() => {
+      const newMemberId = getMemberId()
+      if (newMemberId !== currentValue) {
+        console.log('[UserDashboard] member_id changed (polling):', newMemberId, 'was:', currentValue)
+        currentValue = newMemberId
+        setLoggedInMemberId(newMemberId)
+      }
+    }, 1000) // Check every second
+    
+    window.addEventListener('storage', handleStorageChange)
+    return () => {
+      window.removeEventListener('storage', handleStorageChange)
+      clearInterval(interval)
+    }
+  }, [])
+  
+  // Fetch user dashboard data from backend for logged-in user
+  const { data: userData, loading, error, refresh } = useUserDashboard(
+    loggedInMemberId,
+    true
+  ) as any
+  
+  // Debug log when member_id changes
+  useEffect(() => {
+    console.log('[UserDashboard] Fetching data for member_id:', loggedInMemberId)
+  }, [loggedInMemberId])
 
   // 1. Energy Balance (Today) - from backend
   const energyBalance = userData ? {
     produced: userData.produced_kwh_today,
     consumed: userData.consumed_kwh_today,
     net: userData.net_kwh_today,
+    currentGeneration: userData.current_generation_kw || 0, // Current solar generation in kW
+    currentConsumption: userData.current_consumption_kw || 0, // Current consumption in kW
     flowStatus: (userData.net_kwh_today > 0 ? "producing" : userData.net_kwh_today < 0 ? "importing" : "idle") as "producing" | "storing" | "importing" | "idle",
-    flowRate: Math.abs(userData.net_kwh_today),
+    flowRate: userData.current_net_balance_kw || Math.abs(userData.net_kwh_today), // Use current flow in kW, fallback to daily total if not available
   } : {
     produced: 0,
     consumed: 0,
     net: 0,
+    currentGeneration: 0,
+    currentConsumption: 0,
     flowStatus: "idle" as const,
     flowRate: 0,
   }
@@ -229,40 +260,23 @@ export function UserDashboardView() {
         <div className="mb-6">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h1 className="text-3xl font-bold text-foreground mb-2">Member Dashboard</h1>
+              <h1 className="text-3xl font-bold text-foreground mb-2">My Dashboard</h1>
               <p className="text-muted-foreground">Your personal energy performance and community participation</p>
             </div>
             <div className="flex items-center gap-3">
-              {users.length === 0 ? (
-                <Button 
-                  onClick={handleInitializeUsers}
-                  disabled={initializing}
-                  variant="outline"
-                >
-                  {initializing ? (
-                    <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      Initializing...
-                    </>
-                  ) : (
-                    "Initialize Sample Users"
-                  )}
-                </Button>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <label className="text-sm text-muted-foreground">Select User:</label>
-                  <Select value={selectedUserId} onValueChange={setSelectedUserId}>
-                    <SelectTrigger className="w-48">
-                      <SelectValue placeholder="Select a user" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {users.map((user: any) => (
-                        <SelectItem key={user.user_id} value={user.user_id}>
-                          {user.name} ({user.user_id})
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => refresh()}
+                disabled={loading}
+              >
+                <RefreshCw className={cn("w-4 h-4 mr-2", loading && "animate-spin")} />
+                Refresh
+              </Button>
+              {userData && (
+                <div className="text-right">
+                  <p className="text-sm font-medium text-foreground">{userData.name || 'Member'}</p>
+                  <p className="text-xs text-muted-foreground">{loggedInMemberId}</p>
                 </div>
               )}
             </div>
@@ -292,14 +306,20 @@ export function UserDashboardView() {
             </div>
           </div>
           
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-4">
             <div className="text-center p-4 bg-background rounded-lg">
-              <p className="text-sm text-muted-foreground mb-1">Produced</p>
-              <p className="text-2xl font-bold text-green-500">{energyBalance.produced} kWh</p>
+              <p className="text-sm text-muted-foreground mb-1">Produced Today</p>
+              <p className="text-2xl font-bold text-green-500">{energyBalance.produced.toFixed(1)} kWh</p>
+              <p className="text-xs text-green-600 mt-1">
+                Current: {energyBalance.currentGeneration.toFixed(2)} kW
+              </p>
             </div>
             <div className="text-center p-4 bg-background rounded-lg">
-              <p className="text-sm text-muted-foreground mb-1">Consumed</p>
-              <p className="text-2xl font-bold text-red-500">{energyBalance.consumed} kWh</p>
+              <p className="text-sm text-muted-foreground mb-1">Consumed Today</p>
+              <p className="text-2xl font-bold text-red-500">{energyBalance.consumed.toFixed(1)} kWh</p>
+              <p className="text-xs text-red-600 mt-1">
+                Current: {energyBalance.currentConsumption.toFixed(2)} kW
+              </p>
             </div>
             <div className="text-center p-4 bg-background rounded-lg">
               <p className="text-sm text-muted-foreground mb-1">Net Balance</p>
@@ -307,14 +327,181 @@ export function UserDashboardView() {
                 "text-2xl font-bold",
                 energyBalance.net > 0 ? "text-green-500" : "text-red-500"
               )}>
-                {energyBalance.net > 0 ? "+" : ""}{energyBalance.net} kWh
+                {energyBalance.net > 0 ? "+" : ""}{energyBalance.net.toFixed(1)} kWh
               </p>
               <p className="text-xs text-muted-foreground mt-1">
-                Current flow: {energyBalance.flowRate} kW
+                Current flow: {energyBalance.flowRate.toFixed(2)} kW
               </p>
             </div>
           </div>
         </Card>
+
+        {/* Energy Flow Breakdown - P2P & Grid */}
+        {userData && (userData.p2p_trades || userData.grid_import_kw > 0) && (
+          <Card className="p-6 bg-card border border-border mb-6">
+            <h2 className="text-xl font-semibold text-foreground mb-4">Energy Flow Breakdown</h2>
+            
+            <div className="space-y-4">
+              {/* P2P Energy Sources */}
+              {userData.p2p_trades?.buying_from && userData.p2p_trades.buying_from.length > 0 && (
+                <div className="p-4 bg-blue-500/10 rounded-lg border border-blue-500/20">
+                  <h3 className="font-semibold text-blue-400 mb-3 flex items-center gap-2">
+                    <Users className="w-4 h-4" />
+                    Buying from P2P Marketplace
+                  </h3>
+                  <div className="space-y-2">
+                    {userData.p2p_trades.buying_from.map((trade: any, idx: number) => {
+                      const gridCost = trade.energy_kwh * (userData.grid_import_rate_usd_per_kwh || 0.30)
+                      const savings = gridCost - trade.total_cost
+                      return (
+                        <div key={idx} className="p-3 bg-background/50 rounded border border-blue-500/10">
+                          <div className="flex items-center justify-between mb-2">
+                            <div>
+                              <p className="text-sm font-medium text-foreground">
+                                From: {trade.seller_id}
+                              </p>
+                              <p className="text-xs text-muted-foreground">
+                                {trade.energy_kwh.toFixed(2)} kWh @ ${trade.price_per_kwh.toFixed(3)}/kWh
+                              </p>
+                            </div>
+                            <div className="text-right">
+                              <p className="text-sm font-semibold text-blue-400">
+                                ${trade.total_cost.toFixed(2)}
+                              </p>
+                              <p className="text-xs text-muted-foreground">P2P Cost</p>
+                            </div>
+                          </div>
+                          <div className="pt-2 border-t border-blue-500/20 flex items-center justify-between">
+                            <div>
+                              <p className="text-xs text-muted-foreground">Grid would cost</p>
+                              <p className="text-xs font-medium text-orange-400">
+                                ${gridCost.toFixed(2)}
+                              </p>
+                            </div>
+                            <div className="text-right">
+                              <p className="text-xs text-muted-foreground">You saved</p>
+                              <p className="text-xs font-semibold text-green-400">
+                                ${savings.toFixed(2)}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      )
+                    })}
+                    <div className="pt-2 border-t border-blue-500/20 mt-2">
+                      <div className="flex items-center justify-between mb-1">
+                        <p className="text-sm font-medium text-foreground">Total P2P Energy</p>
+                        <p className="text-sm font-semibold text-blue-400">
+                          {userData.p2p_bought_kw?.toFixed(2) || 0} kW
+                        </p>
+                      </div>
+                      {userData.p2p_savings_today > 0 && (
+                        <div className="flex items-center justify-between pt-2 border-t border-blue-500/20">
+                          <p className="text-sm font-medium text-foreground">Total Savings Today</p>
+                          <p className="text-sm font-bold text-green-400">
+                            ${userData.p2p_savings_today?.toFixed(2) || 0}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+              
+              {/* Grid Import */}
+              {(userData.grid_import_kw > 0 || userData.p2p_bought_kw > 0) && (
+                <div className="p-4 bg-orange-500/10 rounded-lg border border-orange-500/20">
+                  <h3 className="font-semibold text-orange-400 mb-3 flex items-center gap-2">
+                    <Zap className="w-4 h-4" />
+                    Grid Import
+                  </h3>
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-sm text-muted-foreground">Current Import</p>
+                        <p className="text-lg font-semibold text-orange-400">
+                          {userData.grid_import_kw.toFixed(2)} kW
+                        </p>
+                        {userData.p2p_bought_kw > 0 && (
+                          <p className="text-xs text-green-400 mt-1">
+                            ↓ Reduced by {userData.p2p_bought_kw.toFixed(2)} kW via P2P
+                          </p>
+                        )}
+                      </div>
+                      <div className="text-right">
+                        <p className="text-sm text-muted-foreground">Rate</p>
+                        <p className="text-lg font-semibold text-orange-400">
+                          ${userData.grid_import_rate_usd_per_kwh?.toFixed(3) || '0.000'}/kWh
+                        </p>
+                        {userData.p2p_trades?.buying_from?.[0] && (
+                          <p className="text-xs text-muted-foreground mt-1">
+                            vs P2P: ${userData.p2p_trades.buying_from[0].price_per_kwh.toFixed(3)}/kWh
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    {userData.p2p_bought_kw > 0 && (
+                      <div className="pt-2 border-t border-orange-500/20">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <p className="text-xs text-muted-foreground">Without P2P, you would import</p>
+                            <p className="text-sm font-semibold text-orange-400">
+                              {(userData.grid_import_kw + userData.p2p_bought_kw).toFixed(2)} kW
+                            </p>
+                          </div>
+                          <div className="text-right">
+                            <p className="text-xs text-muted-foreground">Cost without P2P</p>
+                            <p className="text-sm font-semibold text-orange-400">
+                              ${((userData.grid_import_kw + userData.p2p_bought_kw) * (userData.grid_import_rate_usd_per_kwh || 0.30)).toFixed(2)}
+                            </p>
+                          </div>
+                        </div>
+                        {userData.p2p_savings_today > 0 && (
+                          <div className="mt-2 pt-2 border-t border-green-500/20 flex items-center justify-between">
+                            <p className="text-sm font-medium text-foreground">Total Savings from P2P</p>
+                            <p className="text-sm font-bold text-green-400">
+                              ${userData.p2p_savings_today.toFixed(2)}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+              
+              {/* P2P Sales */}
+              {userData.p2p_trades?.selling_to && userData.p2p_trades.selling_to.length > 0 && (
+                <div className="p-4 bg-green-500/10 rounded-lg border border-green-500/20">
+                  <h3 className="font-semibold text-green-400 mb-3 flex items-center gap-2">
+                    <TrendingUp className="w-4 h-4" />
+                    Selling to P2P Marketplace
+                  </h3>
+                  <div className="space-y-2">
+                    {userData.p2p_trades.selling_to.map((trade: any, idx: number) => (
+                      <div key={idx} className="flex items-center justify-between p-2 bg-background/50 rounded">
+                        <div>
+                          <p className="text-sm font-medium text-foreground">
+                            To: {trade.buyer_id}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {trade.energy_kwh.toFixed(2)} kWh @ ${trade.price_per_kwh.toFixed(3)}/kWh
+                          </p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-sm font-semibold text-green-400">
+                            ${trade.total_revenue.toFixed(2)}
+                          </p>
+                          <p className="text-xs text-muted-foreground">Revenue</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </Card>
+        )}
 
         {/* 2. Storage Status */}
         <Card className="p-6 bg-card border border-border mb-6">

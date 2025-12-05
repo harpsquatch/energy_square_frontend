@@ -17,6 +17,9 @@ import {
   BookOpen,
   Calendar,
   Folder,
+  Zap,
+  LogOut,
+  CreditCard,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { BRAND } from "@/lib/design-system"
@@ -26,11 +29,12 @@ interface SidebarProps {
   selectedServer: string
   onSelectServer: (server: string) => void
   onViewModeChange?: (
-    mode: "dashboard" | "user-dashboard" | "devices" | "marketplace" | "rewards" | "ai-advisor" | "announcements" | "community-feed" | "learning" | "events" | "documents" | "community-config" | "system-controller",
+    mode: "dashboard" | "user-dashboard" | "devices" | "marketplace" | "rewards" | "ai-advisor" | "announcements" | "community-feed" | "learning" | "events" | "documents" | "community-config" | "system-controller" | "demand-response" | "payments",
   ) => void
+  onLogout?: () => void
 }
 
-export function Sidebar({ selectedServer, onSelectServer, onViewModeChange }: SidebarProps) {
+export function Sidebar({ selectedServer, onSelectServer, onViewModeChange, onLogout }: SidebarProps) {
   // Removed channel category state since no channels exist
 
   // Removed non-working chat channels
@@ -96,6 +100,15 @@ export function Sidebar({ selectedServer, onSelectServer, onViewModeChange }: Si
           <span>Marketplace</span>
         </button>
 
+        {/* Payments Button */}
+        <button
+          onClick={() => onViewModeChange?.("payments")}
+          className="w-full flex items-center gap-2 px-2 py-2 rounded text-sm transition-colors mb-2 hover:bg-sidebar-accent text-sidebar-foreground"
+        >
+          <CreditCard className="w-4 h-4" />
+          <span>Payments & Credits</span>
+        </button>
+
         {/* Rewards Button */}
         <button
           onClick={() => onViewModeChange?.("rewards")}
@@ -112,6 +125,15 @@ export function Sidebar({ selectedServer, onSelectServer, onViewModeChange }: Si
         >
           <Brain className="w-4 h-4" />
           <span>AI Advisor</span>
+        </button>
+
+        {/* Demand Response Button */}
+        <button
+          onClick={() => onViewModeChange?.("demand-response")}
+          className="w-full flex items-center gap-2 px-2 py-2 rounded text-sm transition-colors mb-2 hover:bg-sidebar-accent text-sidebar-foreground bg-gradient-to-r from-yellow-500/20 to-orange-500/20 border border-yellow-500/30"
+        >
+          <Zap className="w-4 h-4" />
+          <span>Demand Response</span>
         </button>
 
         {/* System Controller Button */}
@@ -181,7 +203,7 @@ export function Sidebar({ selectedServer, onSelectServer, onViewModeChange }: Si
       </div>
 
       {/* Footer */}
-      <div className="p-2 border-t border-sidebar-border">
+      <div className="p-2 border-t border-sidebar-border space-y-1">
         <Button
           variant="ghost"
           size="sm"
@@ -190,6 +212,17 @@ export function Sidebar({ selectedServer, onSelectServer, onViewModeChange }: Si
           <Settings className="w-4 h-4 mr-2" />
           Settings
         </Button>
+        {onLogout && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onLogout}
+            className="w-full justify-start text-red-400 hover:bg-red-500/10 hover:text-red-300"
+          >
+            <LogOut className="w-4 h-4 mr-2" />
+            Logout
+          </Button>
+        )}
       </div>
     </div>
   )

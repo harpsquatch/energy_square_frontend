@@ -57,18 +57,23 @@ async def connect_to_mongo():
         return
     
     try:
-        db.client = AsyncIOMotorClient(settings.MONGODB_URI, serverSelectionTimeoutMS=2000)
+        # Match exactly what model_service does - simple connection, let Motor parse URI
+        # The URI already has tlsAllowInvalidCertificates=true, Motor will handle it
+        db.client = AsyncIOMotorClient(
+            settings.MONGODB_URI,
+            serverSelectionTimeoutMS=2000  # Same as model_service uses
+        )
         db.database = db.client[settings.DATABASE_NAME]
         
-        # Test the connection with timeout
+        # Test the connection
         await db.client.admin.command('ping')
         db.connected = True
         logger.info("Connected to MongoDB successfully")
         
     except Exception as e:
-        logger.warning(f"MongoDB connection failed (this is OK if not using MongoDB features): {e}")
+        logger.error(f"MongoDB connection failed: {e}")
         db.connected = False
-        # Don't raise - allow app to continue without MongoDB
+        raise RuntimeError(f"Failed to connect to MongoDB: {e}")
 
 
 async def close_mongo_connection():
@@ -80,5 +85,14 @@ async def close_mongo_connection():
 
 # Database collections
 class Collections:
-    """Database collection names - only keeping what's actually used"""
+    """Database collection names"""
     ENERGY_ANALYTICS = "energy_analytics"
+    COMMUNITY_MODELS = "community_models"  # Store community model configurations
+    SYSTEM_NOTICES = "system_notices"
+    DEMAND_RESPONSE_EVENTS = "demand_response_events"  # Store DR events and participation
+    USERS = "users"  # Store user accounts and authentication
+    P2P_TRANSACTIONS = "p2p_transactions"  # Store P2P energy trading transactions
+    P2P_PRICE_HISTORY = "p2p_price_history"  # Store price snapshots for 24h stats
+    P2P_OFFERS = "p2p_offers"  # Store P2P trade offers
+    P2P_REQUESTS = "p2p_requests"  # Store P2P trade requests
+    ENERGY_CREDITS = "energy_credits"  # Store energy credit balances and transactions

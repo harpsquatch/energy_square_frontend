@@ -46,7 +46,7 @@ import {
   Loader2
 } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { useCommunityDashboardData } from "@/hooks/use-api-data"
+import { useCommunityDashboardData, useModelStatus } from "@/hooks/use-api-data"
 
 export function DashboardView() {
   const [timeRange, setTimeRange] = useState<"24h" | "7d" | "30d">("24h")
@@ -54,10 +54,22 @@ export function DashboardView() {
   // Fetch data from backend API - single call gets all CSV data
   const daysForRange = timeRange === "24h" ? 1 : timeRange === "7d" ? 7 : 30
   const { data: communityData, loading: communityLoading, error: communityError, refresh: refreshCommunity } = useCommunityDashboardData(daysForRange)
+  
+  // Fetch model status to check for configuration warnings
+  const { data: modelStatusData } = useModelStatus()
 
   // Loading state
   const isLoading = communityLoading
   const hasError = communityError
+  
+  // Check if model is using defaults
+  const modelStatus = modelStatusData?.model_status
+  const hasDefaults = modelStatus?.configuration?.summary?.using_defaults > 0
+  const defaultSettings = modelStatus?.configuration?.values ? 
+    Object.entries(modelStatus.configuration.values)
+      .filter(([_, val]: [string, any]) => val.is_default)
+      .map(([key, _]) => key)
+    : []
 
   // Refresh all data
   const refreshAllData = async () => {
@@ -70,8 +82,8 @@ export function DashboardView() {
       generation: Math.round(communityData.total_energy_flow.generation.live), // kW
       consumption: Math.round(communityData.total_energy_flow.consumption.live), // kW
       net: Math.round(communityData.total_energy_flow.net), // kW surplus/deficit
-      gridImport: Math.round(communityData.total_energy_flow.source_breakdown.grid), // kW
-      gridExport: Math.round(Math.max(0, communityData.total_energy_flow.net)), // kW
+      gridImport: Math.round((communityData.total_energy_flow as any).grid_import_kw || 0), // kW
+      gridExport: Math.round((communityData.total_energy_flow as any).grid_export_kw || 0), // kW
     },
     daily: {
       generation: Math.round(communityData.total_energy_flow.generation.history_24h), // kWh
@@ -145,21 +157,23 @@ export function DashboardView() {
     totalCapacity: (communityData.storage_network.total_capacity || 0) / 1000, // Convert to MWh
     currentSOC: Math.round(communityData.storage_network.aggregate_soc || 0), // %
     availableEnergy: ((communityData.storage_network.total_capacity || 0) * (communityData.storage_network.aggregate_soc || 0) / 100) / 1000, // MWh
-    distribution: [
-      { node: "North Cluster", capacity: ((communityData.storage_network.distribution?.north || 0) / 1000), soc: Math.round((communityData.storage_network.aggregate_soc || 0) * 1.1), status: "healthy" },
-      { node: "South Cluster", capacity: ((communityData.storage_network.distribution?.south || 0) / 1000), soc: Math.round((communityData.storage_network.aggregate_soc || 0) * 0.9), status: "healthy" },
-      { node: "Center Cluster", capacity: ((communityData.storage_network.distribution?.center || 0) / 1000), soc: Math.round((communityData.storage_network.aggregate_soc || 0) * 0.7), status: (communityData.storage_network.aggregate_soc || 0) < 50 ? "warning" : "healthy" },
-    ],
+    batteryPowerKw: communityData.storage_network.battery_power_kw || 0,
+    status: communityData.storage_network.status || "idle",
+    membersWithStorage: communityData.storage_network.members_with_storage || 0,
+    chargingCount: communityData.storage_network.charging_count || 0,
+    dischargingCount: communityData.storage_network.discharging_count || 0,
+    idleCount: communityData.storage_network.idle_count || 0,
     criticalAlerts: communityData.storage_network.critical_alerts || []
   } : null
 
   // 3. Grid Interaction
   const gridMetrics = communityData ? {
-    stabilityIndex: Math.round(communityData.grid_interaction.stability_index * 100), // %
-    importRate: communityData.grid_interaction.import_rate, // $/kWh
-    exportRate: communityData.grid_interaction.export_rate, // $/kWh
-    outageZones: communityData.grid_interaction.outage_zones || [],
-    gridHealth: communityData.grid_interaction.stability_index > 0.9 ? "excellent" : "good"
+    // Stability index is already 0-100 from backend (not 0-1), so don't multiply
+    stabilityIndex: Math.round(communityData.grid_interaction.stability_index), // Already 0-100%
+    importRate: communityData.grid_interaction.import_rate, // $/kWh (from MongoDB config)
+    exportRate: communityData.grid_interaction.export_rate, // $/kWh (from MongoDB config)
+    outageZones: communityData.grid_interaction.outage_zones || [], // Currently hardcoded as empty
+    gridHealth: communityData.grid_interaction.stability_index >= 90 ? "excellent" : communityData.grid_interaction.stability_index >= 70 ? "good" : "warning"
   } : {
     stabilityIndex: 0,
     importRate: 0,
@@ -173,11 +187,7 @@ export function DashboardView() {
   // 4. Participation Summary
   const participation = communityData ? {
     activeMembers: communityData.participation_summary?.active_members || 0,
-    tierDistribution: communityData.participation_summary?.contribution_tiers ? [
-      { tier: "Gold", count: Math.round((communityData.participation_summary.active_members || 0) * (communityData.participation_summary.contribution_tiers.gold || 0)), percentage: Math.round((communityData.participation_summary.contribution_tiers.gold || 0) * 100) },
-      { tier: "Silver", count: Math.round((communityData.participation_summary.active_members || 0) * (communityData.participation_summary.contribution_tiers.silver || 0)), percentage: Math.round((communityData.participation_summary.contribution_tiers.silver || 0) * 100) },
-      { tier: "Bronze", count: Math.round((communityData.participation_summary.active_members || 0) * (communityData.participation_summary.contribution_tiers.bronze || 0)), percentage: Math.round((communityData.participation_summary.contribution_tiers.bronze || 0) * 100) },
-    ] : [],
+    tierDistribution: null,  // Will be implemented with leaderboards
     demandResponse: {
       currentEngagement: 0, // Not available
       historicalAverage: 0, // Not available
@@ -186,7 +196,7 @@ export function DashboardView() {
     }
   } : {
     activeMembers: 0,
-    tierDistribution: [],
+    tierDistribution: null,
     demandResponse: { currentEngagement: 0, historicalAverage: 0, activeEvents: 0, totalParticipants: 0 }
   }
 
@@ -203,31 +213,6 @@ export function DashboardView() {
     communityRank: 0
   }
 
-  // 6. Marketplace Activity (using community data instead)
-  const marketplace = communityData && communityData.marketplace_activity ? {
-    volumeTraded: Math.round(communityData.marketplace_activity.volume_traded_kwh || 0), // kWh today
-    currencyVolume: Math.round(communityData.marketplace_activity.volume_traded_currency || 0), // $ today
-    tradesCount: communityData.marketplace_activity.number_of_trades || 0,
-    priceRange: { 
-      min: 0.15, // Default price range
-      max: 0.35, 
-      current: 0.25 
-    },
-    topTraders: Array.isArray(communityData.marketplace_activity.top_traders) 
-      ? communityData.marketplace_activity.top_traders.map((trader: any, index: number) => ({
-      id: trader.name,
-      volume: Math.round(trader.volume),
-      trades: Math.round(trader.volume / 50), // Estimate trades
-      rank: trader.rank
-    }))
-      : []
-  } : {
-    volumeTraded: 0,
-    currencyVolume: 0,
-    tradesCount: 0,
-    priceRange: { min: 0, max: 0, current: 0 },
-    topTraders: []
-  }
 
   // 7. Alerts & System Notices
   const systemAlerts = communityData ? communityData.alerts_system_notices.map((alert, index) => ({
@@ -240,47 +225,51 @@ export function DashboardView() {
     action: alert.severity === "high" ? "Immediate action required" : "Monitor closely"
   })) : []
 
-  // 8. Leaderboards
-  const leaderboards = communityData ? {
-    topProducers: communityData.leaderboards.top_producers.map(producer => ({
-      rank: producer.rank,
-      name: producer.name,
-      generation: producer.production,
-      type: "Solar Farm" // This would come from device type data
-    })),
-    mostEfficient: communityData.leaderboards.most_efficient.map(user => ({
-      rank: user.rank,
-      name: user.name,
-      efficiency: Math.round(user.efficiency * 100),
-      savings: Math.round(user.efficiency * 15) // Estimate savings percentage
-    })),
-    carbonLeaders: communityData.leaderboards.carbon_offsetters.map(leader => ({
-      rank: leader.rank,
-      name: leader.name,
-      offset: leader.offset,
-      reduction: Math.round(leader.offset / 20) // Estimate reduction percentage
-    }))
-  } : {
-    topProducers: [],
-    mostEfficient: [],
-    carbonLeaders: []
-  }
 
-  // 9. Community Sentiment
-  const communitySentiment = {
-    activePolls: [
-      { id: 1, question: "Should we expand solar capacity?", votes: 892, total: 1284, status: "active" },
-      { id: 2, question: "New battery storage locations?", votes: 456, total: 1284, status: "active" }
-    ],
-    issueReports: [
-      { id: 1, type: "infrastructure", description: "Grid connection issue in North Zone", status: "investigating", votes: 23 },
-      { id: 2, type: "pricing", description: "Energy price volatility concerns", status: "addressed", votes: 45 }
-    ]
-  }
 
   return (
     <div className="flex-1 overflow-y-auto bg-background p-6">
       <div className="max-w-7xl mx-auto">
+        
+        {/* Configuration Warning Banner */}
+        {hasDefaults && (
+          <Alert className="mb-6 border-yellow-500/50 bg-yellow-500/10">
+            <AlertTriangle className="h-4 w-4 text-yellow-600" />
+            <AlertDescription className="text-yellow-800 dark:text-yellow-200">
+              <div className="flex items-start justify-between">
+                <div className="flex-1">
+                  <p className="font-semibold mb-1">Configuration Warning</p>
+                  <p className="text-sm mb-2">
+                    The system is using default Pydantic values for {modelStatus?.configuration?.summary?.using_defaults} setting(s) instead of values from MongoDB.
+                    These settings may need to be configured in your MongoDB document.
+                  </p>
+                  {defaultSettings.length > 0 && (
+                    <details className="mt-2">
+                      <summary className="text-sm font-medium cursor-pointer hover:underline">
+                        Show default settings ({defaultSettings.length})
+                      </summary>
+                      <ul className="mt-2 text-sm list-disc list-inside space-y-1">
+                        {defaultSettings.slice(0, 10).map((setting) => (
+                          <li key={setting} className="capitalize">
+                            {setting.replace(/_/g, ' ')}: {modelStatus?.configuration?.values[setting]?.value}
+                          </li>
+                        ))}
+                        {defaultSettings.length > 10 && (
+                          <li className="text-muted-foreground">
+                            ... and {defaultSettings.length - 10} more
+                          </li>
+                        )}
+                      </ul>
+                    </details>
+                  )}
+                  <p className="text-xs mt-2 text-muted-foreground">
+                    Check the <code className="px-1 py-0.5 bg-background rounded text-xs">community_control</code> section in your MongoDB document to configure these values.
+                  </p>
+                </div>
+              </div>
+            </AlertDescription>
+          </Alert>
+        )}
         {/* Header */}
         <div className="mb-6">
           <div className="flex items-center justify-between">
@@ -376,12 +365,23 @@ export function DashboardView() {
               )}>
                 {energyFlow.current.net > 0 ? "+" : ""}{energyFlow.current.net} kW
               </p>
-              <p className="text-xs text-muted-foreground">Surplus</p>
+              <p className="text-xs text-muted-foreground">
+                {energyFlow.current.net > 0 ? "Surplus" : energyFlow.current.net < 0 ? "Deficit" : "Balanced"}
+              </p>
             </div>
             <div className="text-center p-4 bg-background rounded-lg">
-              <p className="text-sm text-muted-foreground mb-1">Grid Export</p>
-              <p className="text-2xl font-bold text-purple-500">{energyFlow.current.gridExport} kW</p>
-              <p className="text-xs text-muted-foreground">To grid</p>
+              <p className="text-sm text-muted-foreground mb-1">
+                {energyFlow.current.gridExport > 0 ? "Grid Export" : "Grid Import"}
+              </p>
+              <p className={cn(
+                "text-2xl font-bold",
+                energyFlow.current.gridExport > 0 ? "text-purple-500" : "text-orange-500"
+              )}>
+                {energyFlow.current.gridExport > 0 ? energyFlow.current.gridExport : energyFlow.current.gridImport} kW
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {energyFlow.current.gridExport > 0 ? "To grid" : "From grid"}
+              </p>
             </div>
         </div>
 
@@ -472,39 +472,64 @@ export function DashboardView() {
           
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
-              <h3 className="text-sm font-medium text-foreground mb-3">Node Distribution</h3>
+              <h3 className="text-sm font-medium text-foreground mb-3">Battery Activity</h3>
               <div className="space-y-3">
-                {storageNetwork.distribution.map((node, index) => (
-                  <div key={index} className="flex justify-between items-center p-3 bg-background rounded-lg">
-                    <div>
-                      <p className="text-sm font-medium">{node.node}</p>
-                      <p className="text-xs text-muted-foreground">{node.capacity} MWh</p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-sm font-semibold">{node.soc}%</p>
-                      <Badge variant={node.status === "healthy" ? "default" : "destructive"}>
-                        {node.status}
-                      </Badge>
-                    </div>
+                <div className="flex justify-between items-center p-3 bg-background rounded-lg">
+                  <div className="flex items-center gap-2">
+                    <div className="h-2 w-2 rounded-full bg-green-500"></div>
+                    <p className="text-sm font-medium">Charging</p>
                   </div>
-                ))}
+                  <p className="text-sm font-semibold">{storageNetwork.chargingCount} batteries</p>
+                </div>
+                <div className="flex justify-between items-center p-3 bg-background rounded-lg">
+                  <div className="flex items-center gap-2">
+                    <div className="h-2 w-2 rounded-full bg-blue-500"></div>
+                    <p className="text-sm font-medium">Discharging</p>
+                  </div>
+                  <p className="text-sm font-semibold">{storageNetwork.dischargingCount} batteries</p>
+                </div>
+                <div className="flex justify-between items-center p-3 bg-background rounded-lg">
+                  <div className="flex items-center gap-2">
+                    <div className="h-2 w-2 rounded-full bg-gray-400"></div>
+                    <p className="text-sm font-medium">Idle</p>
+                  </div>
+                  <p className="text-sm font-semibold">{storageNetwork.idleCount} batteries</p>
+                </div>
+                <div className="flex justify-between items-center p-3 bg-background rounded-lg border-2">
+                  <p className="text-sm font-medium">Network Status</p>
+                  <Badge variant={storageNetwork.status === "charging" ? "default" : storageNetwork.status === "discharging" ? "secondary" : "outline"}>
+                    {storageNetwork.status}
+                  </Badge>
+                </div>
+                <div className="flex justify-between items-center p-3 bg-background rounded-lg border-2">
+                  <p className="text-sm font-medium">Power Flow</p>
+                  <p className="text-sm font-semibold">
+                    {storageNetwork.batteryPowerKw < 0 ? '↓' : storageNetwork.batteryPowerKw > 0 ? '↑' : '—'} {Math.abs(storageNetwork.batteryPowerKw).toFixed(1)} kW
+                  </p>
+                </div>
               </div>
             </div>
             
             <div>
               <h3 className="text-sm font-medium text-foreground mb-3">Critical Alerts</h3>
               <div className="space-y-2">
-                {storageNetwork.criticalAlerts.map((alert, index) => (
-                  <Alert key={index} className={cn(
-                    alert.level === "warning" && "border-yellow-500/50 bg-yellow-500/10",
-                    alert.level === "info" && "border-blue-500/50 bg-blue-500/10"
-                  )}>
-                    <AlertTriangle className="h-4 w-4" />
-                    <AlertDescription>
-                      <span className="font-medium">{alert.node}: {alert.issue}</span>
-                    </AlertDescription>
-                  </Alert>
-                ))}
+                {storageNetwork.criticalAlerts.length > 0 ? (
+                  storageNetwork.criticalAlerts.map((alert, index) => (
+                    <Alert key={index} className={cn(
+                      alert.level === "warning" && "border-yellow-500/50 bg-yellow-500/10",
+                      alert.level === "info" && "border-blue-500/50 bg-blue-500/10"
+                    )}>
+                      <AlertTriangle className="h-4 w-4" />
+                      <AlertDescription>
+                        <span className="font-medium">{alert.node}: {alert.issue}</span>
+                      </AlertDescription>
+                    </Alert>
+                  ))
+                ) : (
+                  <div className="flex items-center justify-center h-32 text-muted-foreground">
+                    <p className="text-sm">No critical alerts at this time</p>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -531,7 +556,7 @@ export function DashboardView() {
             <div className="text-center p-4 bg-background rounded-lg">
               <p className="text-sm text-muted-foreground mb-1">Outage Zones</p>
               <p className="text-2xl font-bold text-foreground">{gridMetrics.outageZones.length}</p>
-              <p className="text-xs text-green-600">None active</p>
+              <p className="text-xs text-muted-foreground">Not implemented</p>
             </div>
           </div>
         </Card>
@@ -553,24 +578,8 @@ export function DashboardView() {
               </div>
               
               <h3 className="text-sm font-medium text-foreground mb-3">Tier Distribution</h3>
-              <div className="space-y-2">
-                {participation.tierDistribution.map((tier, index) => (
-                  <div key={index} className="flex justify-between items-center">
-                    <div className="flex items-center gap-2">
-                      <div className={cn(
-                        "w-3 h-3 rounded-full",
-                        tier.tier === "Gold" && "bg-yellow-500",
-                        tier.tier === "Silver" && "bg-gray-400",
-                        tier.tier === "Bronze" && "bg-orange-500"
-                      )} />
-                      <span className="text-sm">{tier.tier}</span>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-sm font-semibold">{tier.count}</p>
-                      <p className="text-xs text-muted-foreground">{tier.percentage}%</p>
-                    </div>
-                  </div>
-                ))}
+              <div className="flex items-center justify-center h-32 text-muted-foreground">
+                <p className="text-sm">Will be implemented with leaderboards</p>
               </div>
             </div>
             
@@ -631,31 +640,53 @@ export function DashboardView() {
           <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-4">
             <div className="text-center p-4 bg-background rounded-lg">
               <p className="text-sm text-muted-foreground mb-1">Aggregate Generation</p>
-              <p className="text-2xl font-bold text-green-500">0 kW</p>
+              <p className="text-2xl font-bold text-green-500">
+                {((communityData?.demand_response?.aggregate_generation_kw || energyFlow.current.generation) || 0).toFixed(1)} kW
+              </p>
             </div>
             <div className="text-center p-4 bg-background rounded-lg">
               <p className="text-sm text-muted-foreground mb-1">Aggregate Consumption</p>
-              <p className="text-2xl font-bold text-blue-500">0 kW</p>
+              <p className="text-2xl font-bold text-blue-500">
+                {((communityData?.demand_response?.aggregate_consumption_kw || energyFlow.current.consumption) || 0).toFixed(1)} kW
+              </p>
             </div>
             <div className="text-center p-4 bg-background rounded-lg">
               <p className="text-sm text-muted-foreground mb-1">Net Balance</p>
-              <p className={cn("text-2xl font-bold", "text-gray-500")}>0 kW</p>
+              <p className={cn("text-2xl font-bold", (communityData?.demand_response?.net_balance_kw || energyFlow.current.net) >= 0 ? "text-green-500" : "text-red-500")}>
+                {((communityData?.demand_response?.net_balance_kw || energyFlow.current.net) || 0).toFixed(1)} kW
+              </p>
             </div>
             <div className="text-center p-4 bg-background rounded-lg">
               <p className="text-sm text-muted-foreground mb-1">Potential Shed</p>
-              <p className="text-2xl font-bold text-orange-500">0 kW</p>
+              <p className="text-2xl font-bold text-orange-500">
+                {(communityData?.demand_response?.potential_shed_kw || 0).toFixed(1)} kW
+              </p>
             </div>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="p-4 bg-background rounded-lg border border-border">
               <p className="text-sm text-muted-foreground mb-2">Price Signal</p>
-              <p className="text-xl font-semibold">€0.000/kWh</p>
+              <p className="text-xl font-semibold">
+                ${(communityData?.demand_response?.price_signal_usd_per_kwh || 0).toFixed(3)}/kWh
+              </p>
             </div>
             <div className="p-4 bg-background rounded-lg border border-border">
-              <p className="text-sm text-muted-foreground mb-2">Recommendations</p>
-              <ul className="list-disc ml-5 text-sm space-y-1">
-                <li>No recommendations available</li>
-              </ul>
+              <p className="text-sm text-muted-foreground mb-2">Active Events</p>
+              {(communityData?.demand_response?.active_event_count || 0) > 0 ? (
+                <div className="text-sm space-y-1">
+                  <p className="font-semibold">
+                    {communityData?.demand_response?.active_event_count} event(s) active
+                  </p>
+                  <p className="text-muted-foreground">
+                    {communityData?.demand_response?.participating_member_count} members participating
+                  </p>
+                  <p className="text-green-600">
+                    {(communityData?.demand_response?.actual_reduction_kw || 0).toFixed(1)} kW reduced
+                  </p>
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">No active DR events</p>
+              )}
             </div>
           </div>
         </Card>
@@ -683,66 +714,60 @@ export function DashboardView() {
           </div>
           </Card>
 
-        {/* 6. Marketplace Activity */}
-        <Card className="p-6 bg-card border border-border mb-6">
-          <h2 className="text-xl font-semibold text-foreground mb-4">Marketplace Activity</h2>
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-6">
-            <div className="text-center p-4 bg-background rounded-lg">
-              <p className="text-sm text-muted-foreground mb-1">Volume Traded</p>
-              <p className="text-2xl font-bold text-blue-500">{marketplace.volumeTraded} kWh</p>
+
+        {/* 6. P2P Transaction History */}
+        {communityData?.p2p_transaction_history && communityData.p2p_transaction_history.length > 0 && (
+          <Card className="p-6 bg-card border border-border mb-6">
+            <h2 className="text-xl font-semibold text-foreground mb-4">P2P Transaction History</h2>
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b border-border">
+                    <th className="text-left p-2 text-sm font-medium text-muted-foreground">Time</th>
+                    <th className="text-left p-2 text-sm font-medium text-muted-foreground">Seller</th>
+                    <th className="text-left p-2 text-sm font-medium text-muted-foreground">Buyer</th>
+                    <th className="text-right p-2 text-sm font-medium text-muted-foreground">Energy</th>
+                    <th className="text-right p-2 text-sm font-medium text-muted-foreground">Price</th>
+                    <th className="text-right p-2 text-sm font-medium text-muted-foreground">Amount</th>
+                    <th className="text-left p-2 text-sm font-medium text-muted-foreground">Hash</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {communityData.p2p_transaction_history.slice(0, 20).map((tx: any, index: number) => {
+                    const executedDate = tx.executed_at ? new Date(tx.executed_at) : null
+                    const timeStr = executedDate 
+                      ? executedDate.toLocaleString('en-US', { 
+                          month: 'short', 
+                          day: 'numeric', 
+                          hour: '2-digit', 
+                          minute: '2-digit' 
+                        })
+                      : 'N/A'
+                    
+                    return (
+                      <tr key={tx.transaction_id || index} className="border-b border-border/50 hover:bg-accent/50">
+                        <td className="p-2 text-sm text-foreground">{timeStr}</td>
+                        <td className="p-2 text-sm text-foreground">{tx.seller_name || tx.seller_id}</td>
+                        <td className="p-2 text-sm text-foreground">{tx.buyer_name || tx.buyer_id}</td>
+                        <td className="p-2 text-sm text-right text-foreground">{tx.energy_kwh?.toFixed(2) || '0.00'} kWh</td>
+                        <td className="p-2 text-sm text-right text-foreground">${tx.price_per_kwh?.toFixed(3) || '0.000'}/kWh</td>
+                        <td className="p-2 text-sm text-right text-foreground font-semibold">${tx.gross_amount?.toFixed(2) || '0.00'}</td>
+                        <td className="p-2 text-sm text-muted-foreground font-mono">
+                          {tx.transaction_hash ? `${tx.transaction_hash.substring(0, 8)}...` : 'N/A'}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
             </div>
-            <div className="text-center p-4 bg-background rounded-lg">
-              <p className="text-sm text-muted-foreground mb-1">Currency Volume</p>
-              <p className="text-2xl font-bold text-green-500">${marketplace.currencyVolume.toLocaleString()}</p>
-            </div>
-            <div className="text-center p-4 bg-background rounded-lg">
-              <p className="text-sm text-muted-foreground mb-1">Trades Count</p>
-              <p className="text-2xl font-bold text-foreground">{marketplace.tradesCount}</p>
-            </div>
-            <div className="text-center p-4 bg-background rounded-lg">
-              <p className="text-sm text-muted-foreground mb-1">Current Price</p>
-              <p className="text-2xl font-bold text-purple-500">${marketplace.priceRange.current}/kWh</p>
-            </div>
-          </div>
-          
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div>
-              <h3 className="text-sm font-medium text-foreground mb-3">Price Range</h3>
-              <div className="space-y-2">
-                <div className="flex justify-between items-center p-2 bg-background rounded">
-                  <span className="text-sm">Min Price</span>
-                  <span className="text-sm font-semibold">${marketplace.priceRange.min}/kWh</span>
-                </div>
-                <div className="flex justify-between items-center p-2 bg-background rounded">
-                  <span className="text-sm">Max Price</span>
-                  <span className="text-sm font-semibold">${marketplace.priceRange.max}/kWh</span>
-                </div>
-                <div className="flex justify-between items-center p-2 bg-background rounded">
-                  <span className="text-sm">Current Price</span>
-                  <span className="text-sm font-semibold text-green-600">${marketplace.priceRange.current}/kWh</span>
-                </div>
-              </div>
-            </div>
-            
-            <div>
-              <h3 className="text-sm font-medium text-foreground mb-3">Top Active Traders</h3>
-              <div className="space-y-2">
-                {marketplace.topTraders.map((trader, index) => (
-                  <div key={index} className="flex justify-between items-center p-2 bg-background rounded">
-                    <div>
-                      <p className="text-sm font-medium">{trader.id}</p>
-                      <p className="text-xs text-muted-foreground">{trader.trades} trades</p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-sm font-semibold">{trader.volume} kWh</p>
-                      <p className="text-xs text-muted-foreground">#{trader.rank}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
+            {communityData.p2p_transaction_history.length > 20 && (
+              <p className="text-xs text-muted-foreground mt-4 text-center">
+                Showing 20 of {communityData.p2p_transaction_history.length} transactions
+              </p>
+            )}
           </Card>
+        )}
 
         {/* 7. Alerts & System Notices */}
         <Card className="p-6 bg-card border border-border mb-6">
@@ -774,114 +799,7 @@ export function DashboardView() {
           </div>
         </Card>
 
-        {/* 8. Leaderboards */}
-        <Card className="p-6 bg-card border border-border mb-6">
-          <h2 className="text-xl font-semibold text-foreground mb-4">Leaderboards</h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div>
-              <h3 className="text-sm font-medium text-foreground mb-3">Top Producers</h3>
-              <div className="space-y-2">
-                {leaderboards.topProducers.map((producer, index) => (
-                  <div key={index} className="flex justify-between items-center p-2 bg-background rounded">
-                    <div>
-                      <p className="text-sm font-medium">{producer.name}</p>
-                      <p className="text-xs text-muted-foreground">{producer.type}</p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-sm font-semibold">{producer.generation.toLocaleString()} kWh</p>
-                      <p className="text-xs text-muted-foreground">#{producer.rank}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-            
-            <div>
-              <h3 className="text-sm font-medium text-foreground mb-3">Most Efficient</h3>
-              <div className="space-y-2">
-                {leaderboards.mostEfficient.map((user, index) => (
-                  <div key={index} className="flex justify-between items-center p-2 bg-background rounded">
-                    <div>
-                      <p className="text-sm font-medium">{user.name}</p>
-                      <p className="text-xs text-muted-foreground">{user.efficiency}% efficiency</p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-sm font-semibold">{user.savings}% savings</p>
-                      <p className="text-xs text-muted-foreground">#{user.rank}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-            
-            <div>
-              <h3 className="text-sm font-medium text-foreground mb-3">Carbon Leaders</h3>
-              <div className="space-y-2">
-                {leaderboards.carbonLeaders.map((leader, index) => (
-                  <div key={index} className="flex justify-between items-center p-2 bg-background rounded">
-                    <div>
-                      <p className="text-sm font-medium">{leader.name}</p>
-                      <p className="text-xs text-muted-foreground">{leader.offset} kg CO₂</p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-sm font-semibold">{leader.reduction}% reduction</p>
-                      <p className="text-xs text-muted-foreground">#{leader.rank}</p>
-                    </div>
-                </div>
-              ))}
-              </div>
-            </div>
-            </div>
-          </Card>
 
-        {/* 9. Community Sentiment */}
-        <Card className="p-6 bg-card border border-border">
-          <h2 className="text-xl font-semibold text-foreground mb-4">Community Sentiment</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div>
-              <h3 className="text-sm font-medium text-foreground mb-3">Active Polls</h3>
-              <div className="space-y-3">
-                {communitySentiment.activePolls.map((poll, index) => (
-                  <div key={index} className="p-3 bg-background rounded-lg">
-                    <p className="text-sm font-medium mb-2">{poll.question}</p>
-                    <div className="flex justify-between items-center">
-                      <div className="flex items-center gap-2">
-                        <div className="w-full bg-muted rounded-full h-2">
-                          <div 
-                            className="bg-primary h-2 rounded-full"
-                            style={{ width: `${(poll.votes / poll.total) * 100}%` }}
-                          />
-                        </div>
-                        <span className="text-xs text-muted-foreground">{poll.votes}/{poll.total}</span>
-                      </div>
-                      <Badge variant="default">{poll.status}</Badge>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-            
-            <div>
-              <h3 className="text-sm font-medium text-foreground mb-3">Issue Reports</h3>
-              <div className="space-y-3">
-                {communitySentiment.issueReports.map((issue, index) => (
-                  <div key={index} className="p-3 bg-background rounded-lg">
-                    <div className="flex justify-between items-start mb-2">
-                      <p className="text-sm font-medium">{issue.description}</p>
-                      <Badge variant={issue.status === "addressed" ? "default" : "secondary"}>
-                        {issue.status}
-                      </Badge>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <span className="text-xs text-muted-foreground capitalize">{issue.type}</span>
-                      <span className="text-xs text-muted-foreground">{issue.votes} votes</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-        </div>
-        </Card>
       </div>
     </div>
   )

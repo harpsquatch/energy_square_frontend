@@ -1,6 +1,7 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
+import { apiClient } from "@/lib/api-client"
 import {
   ShoppingCart,
   TrendingUp,
@@ -12,12 +13,10 @@ import {
   Shield,
   Clock,
   Zap,
-  DollarSign,
   BarChart3,
   Users,
   AlertTriangle,
   CheckCircle,
-  Star,
   Settings,
   History,
   Filter,
@@ -25,7 +24,6 @@ import {
   RefreshCw,
   Lock,
   Unlock,
-  Activity,
   Globe,
   Battery,
   Sun,
@@ -102,238 +100,426 @@ interface PriceData {
 }
 
 export function MarketplaceView() {
-  const [activeTab, setActiveTab] = useState("marketplace")
-  const [searchTerm, setSearchTerm] = useState("")
-  const [filterType, setFilterType] = useState<"all" | "buy" | "sell">("all")
-  const [filterSource, setFilterSource] = useState<"all" | "solar" | "wind" | "battery" | "grid">("all")
-  const [showCreateListing, setShowCreateListing] = useState(false)
-  const [autoRefresh, setAutoRefresh] = useState(true)
-
-  // User Profile & Wallet
-  const userProfile: UserProfile = {
-    id: "user_001",
-    name: "Energy Prosumer",
-    role: "prosumer",
-    tier: "gold",
-    verified: true,
-    rating: 4.8,
-    totalTrades: 156,
-    successRate: 98.5,
-    smartMeterConnected: true,
-    deviceCertification: true
-  }
-
-  const wallet: Wallet = {
-    energyCredits: 245.5,
-    cashBalance: 1250.75,
-    pendingCredits: 12.3,
-    pendingCash: 45.20
-  }
-
-  // Dynamic Pricing Data
-  const priceData: PriceData = {
-    current: 0.32,
-    min24h: 0.24,
-    max24h: 0.38,
-    avg24h: 0.31,
-    trend: "up",
-    change24h: 3.2
-  }
-
-  // Energy Listings
-  const [listings, setListings] = useState<EnergyListing[]>([
-    {
-      id: "L001",
-      seller: "Solar Farm Alpha",
-      sellerId: "SF001",
-      amount: 500,
-      pricePerKwh: 0.28,
-      type: "sell",
-      timestamp: "2 min ago",
-      expiry: "2 hours",
-      status: "active",
-      source: "solar",
-      verified: true,
-      rating: 4.9,
-      trades: 1247,
-      gridStability: "stable"
-    },
-    {
-      id: "L002",
-      seller: "Wind Cluster Beta",
-      sellerId: "WC002",
-      amount: 300,
-      pricePerKwh: 0.26,
-      type: "sell",
-      timestamp: "5 min ago",
-      expiry: "1.5 hours",
-      status: "active",
-      source: "wind",
-      verified: true,
-      rating: 4.7,
-      trades: 892,
-      gridStability: "stable"
-    },
-    {
-      id: "L003",
-      seller: "Battery Storage Pro",
-      sellerId: "BS003",
-      amount: 200,
-      pricePerKwh: 0.35,
-      type: "sell",
-      timestamp: "8 min ago",
-      expiry: "3 hours",
-      status: "active",
-      source: "battery",
-      verified: true,
-      rating: 4.8,
-      trades: 634,
-      gridStability: "warning"
-    },
-    {
-      id: "L004",
-      seller: "Community Solar",
-      sellerId: "CS004",
-      amount: 150,
-      pricePerKwh: 0.24,
-      type: "sell",
-      timestamp: "12 min ago",
-      expiry: "4 hours",
-      status: "active",
-      source: "solar",
-      verified: true,
-      rating: 4.6,
-      trades: 445,
-      gridStability: "stable"
-    },
-    {
-      id: "L005",
-      seller: "Energy Consumer",
-      sellerId: "EC005",
-      amount: 100,
-      pricePerKwh: 0.30,
-      type: "buy",
-      timestamp: "15 min ago",
-      expiry: "2 hours",
-      status: "active",
-      source: "grid",
-      verified: false,
-      rating: 4.2,
-      trades: 23,
-      gridStability: "stable"
+  const [activeTab, setActiveTab] = useState<"my-trades" | "available-surplus" | "buy-energy" | "sell-energy">("my-trades")
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [success, setSuccess] = useState<string | null>(null)
+  
+  // Get member ID from localStorage - reactive state that updates
+  const [MEMBER_ID, setMEMBER_ID] = useState<string>('user_001')
+  
+  useEffect(() => {
+    const getMemberId = () => {
+      if (typeof window === 'undefined') return 'user_001'
+      const memberId = localStorage.getItem('member_id')
+      const userId = localStorage.getItem('user_id')
+      const result = memberId || userId || 'user_001'
+      console.log('[Marketplace] Using member_id:', result, { memberId, userId, fromStorage: { memberId, userId } })
+      return result
     }
-  ])
-
-  // Transaction History
-  const [transactions, setTransactions] = useState<Transaction[]>([
-    {
-      id: "T001",
-      type: "buy",
-      amount: 50,
-      pricePerKwh: 0.28,
-      total: 14.0,
-      timestamp: "2 hours ago",
-      counterparty: "Solar Farm Alpha",
-      counterpartyId: "SF001",
-      status: "completed",
-      blockchainHash: "0x1234...5678",
-      fees: 0.70,
-      tax: 1.40
-    },
-    {
-      id: "T002",
-      type: "sell",
-      amount: 75,
-      pricePerKwh: 0.32,
-      total: 24.0,
-      timestamp: "1 day ago",
-      counterparty: "Wind Cluster Beta",
-      counterpartyId: "WC002",
-      status: "completed",
-      blockchainHash: "0x2345...6789",
-      fees: 1.20,
-      tax: 2.40
-    },
-    {
-      id: "T003",
-      type: "buy",
-      amount: 100,
-      pricePerKwh: 0.26,
-      total: 26.0,
-      timestamp: "2 days ago",
-      counterparty: "Community Solar",
-      counterpartyId: "CS004",
-      status: "completed",
-      blockchainHash: "0x3456...7890",
-      fees: 1.30,
-      tax: 2.60
+    
+    const memberId = getMemberId()
+    setMEMBER_ID(memberId)
+    
+    // Listen for storage changes (when user logs in/out)
+    const handleStorageChange = () => {
+      const newMemberId = getMemberId()
+      if (newMemberId !== memberId) {
+        console.log('[Marketplace] member_id changed:', newMemberId)
+        setMEMBER_ID(newMemberId)
+      }
     }
-  ])
+    
+    window.addEventListener('storage', handleStorageChange)
+    return () => window.removeEventListener('storage', handleStorageChange)
+  }, [])
+  
+  // State for real data
+  const [offers, setOffers] = useState<any[]>([])
+  const [requests, setRequests] = useState<any[]>([])
+  const [myTrades, setMyTrades] = useState<any[]>([])
+  const [mySurplus, setMySurplus] = useState<any>(null)
+  const [marketplaceStats, setMarketplaceStats] = useState<any>(null)
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null)
+  const [wallet, setWallet] = useState<Wallet | null>(null)
+  const [showBuyCredits, setShowBuyCredits] = useState(false)
+  const [buyCreditsAmount, setBuyCreditsAmount] = useState("")
+  
+  // Form states
+  const [sellForm, setSellForm] = useState({
+    available_surplus_kw: 0,
+    price_per_kwh: 0.15,
+    time_blocks: [] as string[]
+  })
+  
+  const [buyForm, setBuyForm] = useState({
+    required_energy_kwh: 0,
+    max_price_per_kwh: 0.20,
+    time_blocks: [] as string[],
+    preferred_seller_id: ""
+  })
 
-  // Smart Meter Integration Status
-  const smartMeterStatus = {
-    connected: true,
-    lastSync: "30 seconds ago",
-    currentSurplus: 12.4,
-    currentDeficit: 0,
-    availableForSale: 12.4,
-    autoListEnabled: true
+  // Fetch data functions
+  const fetchOffers = async () => {
+    try {
+      const response = await apiClient.getMarketplaceOffers() as any
+      if (response.status === "success") {
+        setOffers(response.offers || [])
+      }
+    } catch (err) {
+      console.error("Error fetching offers:", err)
+      setError("Failed to load offers")
+    }
   }
 
-  // Grid Interaction Status
+  const fetchRequests = async () => {
+    try {
+      const response = await apiClient.getMarketplaceRequests() as any
+      if (response.status === "success") {
+        setRequests(response.requests || [])
+      }
+    } catch (err) {
+      console.error("Error fetching requests:", err)
+    }
+  }
+
+  const fetchMyTrades = async () => {
+    try {
+      const response = await apiClient.getMemberTrades(MEMBER_ID) as any
+      if (response.status === "success") {
+        setMyTrades(response.trades || [])
+      }
+    } catch (err) {
+      console.error("Error fetching trades:", err)
+    }
+  }
+
+  const fetchMySurplus = async () => {
+    try {
+      const response = await apiClient.getMemberSurplus(MEMBER_ID) as any
+      if (response.surplus) {
+        setMySurplus(response.surplus)
+      } else if (response.status === "success") {
+        setMySurplus(response)
+      }
+    } catch (err) {
+      console.error("Error fetching surplus:", err)
+    }
+  }
+
+  const fetchStats = async () => {
+    try {
+      const response = await apiClient.getMarketplaceStats() as any
+      if (response.status === "success") {
+        setMarketplaceStats(response.statistics)
+      }
+    } catch (err) {
+      console.error("Error fetching stats:", err)
+    }
+  }
+
+  const fetchUserProfile = async () => {
+    try {
+      const response = await apiClient.getUserProfile(MEMBER_ID) as any
+      if (response.status === "success") {
+        // Transform backend response to frontend format
+        const profile = response.profile
+        setUserProfile({
+          id: profile.id,
+          name: profile.name,
+          role: profile.role as "producer" | "consumer" | "prosumer",
+          tier: profile.tier as "bronze" | "silver" | "gold" | "platinum",
+          verified: profile.verified,
+          rating: profile.rating,
+          totalTrades: profile.total_trades,
+          successRate: profile.success_rate,
+          smartMeterConnected: profile.smart_meter_connected,
+          deviceCertification: profile.device_certification
+        })
+        
+        const walletData = response.wallet
+        setWallet({
+          energyCredits: walletData.energy_credits,
+          cashBalance: walletData.cash_balance,
+          pendingCredits: walletData.pending_credits,
+          pendingCash: walletData.pending_cash
+        })
+      }
+    } catch (err) {
+      console.error("Error fetching user profile:", err)
+    }
+  }
+
+  const handleBuyCredits = async () => {
+    const amount = parseFloat(buyCreditsAmount)
+    if (isNaN(amount) || amount <= 0) {
+      setError("Please enter a valid amount greater than 0")
+      return
+    }
+
+    setLoading(true)
+    setError(null)
+    try {
+      const response = await apiClient.buyEnergyCredits(MEMBER_ID, amount) as any
+      if (response.status === "success") {
+        setSuccess(`Successfully purchased ${amount} credits!`)
+        setBuyCreditsAmount("")
+        setShowBuyCredits(false)
+        // Refresh wallet
+        await fetchUserProfile()
+        setTimeout(() => setSuccess(null), 3000)
+      }
+    } catch (err: any) {
+      setError(err.message || "Failed to buy credits")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+
+  // Load data on mount and when tab changes
+  useEffect(() => {
+    fetchMyTrades()
+    fetchMySurplus()
+    fetchStats()
+    fetchUserProfile()
+    
+    if (activeTab === "available-surplus") {
+      fetchOffers()
+    }
+    if (activeTab === "buy-energy") {
+      fetchOffers()
+      fetchRequests()
+    }
+  }, [activeTab, MEMBER_ID])
+
+  // Auto-refresh every 30 seconds
+  useEffect(() => {
+    const interval = setInterval(() => {
+      if (activeTab === "my-trades") fetchMyTrades()
+      if (activeTab === "available-surplus") fetchOffers()
+      if (activeTab === "buy-energy") {
+        fetchOffers()
+        fetchRequests()
+      }
+      fetchMySurplus()
+      fetchUserProfile()
+    }, 30000)
+    return () => clearInterval(interval)
+  }, [activeTab, MEMBER_ID])
+
+  // Handle create offer (sell energy)
+  const handleCreateOffer = async () => {
+    setLoading(true)
+    setError(null)
+    setSuccess(null)
+    
+    try {
+      // Time blocks are ignored by backend - always uses current hour
+      const timeBlocks: string[] = [new Date().toISOString()]
+      
+      const response = await apiClient.createTradeOffer({
+        seller_id: MEMBER_ID,
+        available_surplus_kw: sellForm.available_surplus_kw,
+        price_per_kwh: sellForm.price_per_kwh,
+        time_blocks: timeBlocks
+      }) as any
+      
+      if (response.status === "success") {
+        setSuccess("Trade offer created successfully!")
+        setSellForm({ available_surplus_kw: 0, price_per_kwh: 0.15, time_blocks: [] })
+        fetchOffers()
+        fetchMySurplus()
+      }
+    } catch (err: any) {
+      setError(err.message || "Failed to create offer")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // Handle create request (buy energy)
+  const handleCreateRequest = async () => {
+    setLoading(true)
+    setError(null)
+    setSuccess(null)
+    
+    try {
+      // Time blocks are ignored by backend - always uses current hour
+      const timeBlocks: string[] = [new Date().toISOString()]
+      
+      const payload: any = {
+        buyer_id: MEMBER_ID,
+        required_energy_kwh: buyForm.required_energy_kwh,
+        max_price_per_kwh: buyForm.max_price_per_kwh,
+        time_blocks: timeBlocks
+      }
+      
+      if (buyForm.preferred_seller_id) {
+        payload.preferred_seller_id = buyForm.preferred_seller_id
+      }
+      
+      const response = await apiClient.createTradeRequest(payload) as any
+      
+      if (response.status === "success") {
+        setSuccess("Trade request created successfully!")
+        setBuyForm({ required_energy_kwh: 0, max_price_per_kwh: 0.20, time_blocks: [], preferred_seller_id: "" })
+        fetchRequests()
+      }
+    } catch (err: any) {
+      setError(err.message || "Failed to create request")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // Handle execute trade (match offer with request)
+  const handleExecuteTrade = async (offerId: string, requestId: string, energyKwh: number) => {
+    setLoading(true)
+    setError(null)
+    setSuccess(null)
+    
+    try {
+      const response = await apiClient.executeTrade({
+        offer_id: offerId,
+        request_id: requestId,
+        energy_kwh: energyKwh
+      }) as any
+      
+      if (response.status === "success") {
+        setSuccess("Trade executed successfully!")
+        fetchMyTrades()
+        fetchOffers()
+        fetchRequests()
+        fetchMySurplus()
+      }
+    } catch (err: any) {
+      setError(err.message || "Failed to execute trade")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // Handle Buy Now - directly buy from an offer
+  const handleBuyNow = async (offer: any) => {
+    setLoading(true)
+    setError(null)
+    setSuccess(null)
+    
+    try {
+      // Time blocks are ignored by backend - always uses current hour
+      const timeBlocks: string[] = [new Date().toISOString()]
+      
+      // Create a request that matches this offer
+      const requestPayload: any = {
+        buyer_id: MEMBER_ID,
+        required_energy_kwh: Math.min(offer.available_surplus_kw, 10), // Buy up to 10 kWh or available amount
+        max_price_per_kwh: offer.price_per_kwh + 0.01, // Willing to pay slightly more
+        time_blocks: timeBlocks,
+        preferred_seller_id: offer.seller_id
+      }
+      
+      // Create the request
+      const requestResponse = await apiClient.createTradeRequest(requestPayload) as any
+      
+      if (requestResponse.status === "success") {
+        const requestId = requestResponse.request_id
+        
+        // Immediately match and execute
+        const executeResponse = await apiClient.executeTrade({
+          offer_id: offer.offer_id,
+          request_id: requestId,
+          energy_kwh: requestPayload.required_energy_kwh
+        }) as any
+        
+        if (executeResponse.status === "success") {
+          setSuccess(`Successfully bought ${requestPayload.required_energy_kwh} kWh from ${offer.seller_id}!`)
+          // Refresh all data
+          fetchMyTrades()
+          fetchOffers()
+          fetchRequests()
+          fetchMySurplus()
+          
+          // Refresh user dashboard data immediately
+          // The dashboard should auto-refresh, but we can also trigger a manual refresh
+          // by navigating away and back, or the page will auto-refresh
+          setTimeout(() => {
+            // Try to trigger a refresh of the dashboard if we're on that view
+            if (window.location.pathname.includes('user-dashboard') || window.location.hash.includes('user-dashboard')) {
+              window.location.reload()
+            }
+          }, 1500)
+        } else {
+          setError("Failed to execute trade")
+        }
+      } else {
+        setError("Failed to create buy request")
+      }
+    } catch (err: any) {
+      setError(err.message || "Failed to buy energy")
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // User Profile & Wallet (from MongoDB)
+  // Use fetched data or defaults
+  const displayProfile: UserProfile = userProfile || {
+    id: MEMBER_ID,
+    name: `User ${MEMBER_ID}`,
+    role: "consumer",
+    tier: "bronze",
+    verified: false,
+    rating: 0.0,
+    totalTrades: 0,
+    successRate: 0.0,
+    smartMeterConnected: false,
+    deviceCertification: false
+  }
+
+  const displayWallet: Wallet = wallet || {
+    energyCredits: 0.0,
+    cashBalance: 0.0,
+    pendingCredits: 0.0,
+    pendingCash: 0.0
+  }
+
+  // Dynamic Pricing Data (from MongoDB - calculated from demand/supply)
+  const priceData: PriceData = marketplaceStats?.price_24h ? {
+    current: marketplaceStats.current_price || marketplaceStats.price_24h.current || 0.15,
+    min24h: marketplaceStats.price_24h.min || 0.10,
+    max24h: marketplaceStats.price_24h.max || 0.30,
+    avg24h: marketplaceStats.price_24h.average || 0.15,
+    trend: (() => {
+      // Determine trend based on current vs average
+      const current = marketplaceStats.current_price || marketplaceStats.price_24h.current || 0.15
+      const avg = marketplaceStats.price_24h.average || 0.15
+      if (current > avg * 1.05) return "up"
+      if (current < avg * 0.95) return "down"
+      return "stable"
+    })(),
+    change24h: (() => {
+      // Calculate percentage change from average
+      const current = marketplaceStats.current_price || marketplaceStats.price_24h.current || 0.15
+      const avg = marketplaceStats.price_24h.average || 0.15
+      if (avg === 0) return 0
+      return ((current - avg) / avg) * 100
+    })()
+  } : {
+    current: 0.15,
+    min24h: 0.10,
+    max24h: 0.30,
+    avg24h: 0.15,
+    trend: "stable",
+    change24h: 0
+  }
+
+  // Grid Interaction Status (mock data for display)
   const gridStatus = {
     stability: "stable",
     peakDemand: false,
     restrictions: [],
-    incentives: ["Peak pricing active: +20% bonus for exports"]
-  }
-
-  const filteredListings = listings.filter(listing => {
-    const matchesSearch = listing.seller.toLowerCase().includes(searchTerm.toLowerCase())
-    const matchesType = filterType === "all" || listing.type === filterType
-    const matchesSource = filterSource === "all" || listing.source === filterSource
-    return matchesSearch && matchesType && matchesSource
-  })
-
-  const handleCreateListing = (listingData: Partial<EnergyListing>) => {
-    const newListing: EnergyListing = {
-      id: `L${Date.now()}`,
-      seller: userProfile.name,
-      sellerId: userProfile.id,
-      amount: listingData.amount || 0,
-      pricePerKwh: listingData.pricePerKwh || 0,
-      type: listingData.type || "sell",
-      timestamp: "Just now",
-      expiry: "2 hours",
-      status: "active",
-      source: "solar",
-      verified: userProfile.verified,
-      rating: userProfile.rating,
-      trades: userProfile.totalTrades,
-      gridStability: gridStatus.stability as "stable" | "warning" | "critical"
-    }
-    setListings([newListing, ...listings])
-  }
-
-  const handleAcceptListing = (listingId: string) => {
-    const listing = listings.find(l => l.id === listingId)
-    if (listing) {
-      const transaction: Transaction = {
-        id: `T${Date.now()}`,
-        type: listing.type === "sell" ? "buy" : "sell",
-        amount: listing.amount,
-        pricePerKwh: listing.pricePerKwh,
-        total: listing.amount * listing.pricePerKwh,
-        timestamp: "Just now",
-        counterparty: listing.seller,
-        counterpartyId: listing.sellerId,
-        status: "pending",
-        fees: (listing.amount * listing.pricePerKwh) * 0.05,
-        tax: (listing.amount * listing.pricePerKwh) * 0.10
-      }
-      setTransactions([transaction, ...transactions])
-      setListings(listings.filter(l => l.id !== listingId))
-    }
+    incentives: marketplaceStats ? [] : ["Peak pricing active: +20% bonus for exports"]
   }
 
   return (
@@ -346,53 +532,47 @@ export function MarketplaceView() {
         </div>
 
         {/* User Status & Wallet */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+        <div className="grid grid-cols-1 md:grid-cols-1 gap-4 mb-6">
           <Card className="p-4 bg-card border border-border">
             <div className="flex items-center justify-between">
-              <div>
+              <div className="flex-1">
                 <p className="text-sm text-muted-foreground mb-1">Energy Credits</p>
-                <p className="text-xl font-bold text-green-500">{wallet.energyCredits} kWh</p>
-                <p className="text-xs text-muted-foreground">+{wallet.pendingCredits} pending</p>
+                <p className="text-xl font-bold text-green-500">{displayWallet.energyCredits.toFixed(2)}</p>
+                <p className="text-xs text-muted-foreground">+{displayWallet.pendingCredits.toFixed(1)} pending</p>
               </div>
-              <Zap className="w-8 h-8 text-green-500" />
-            </div>
-          </Card>
-
-          <Card className="p-4 bg-card border border-border">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground mb-1">Cash Balance</p>
-                <p className="text-xl font-bold text-blue-500">${wallet.cashBalance}</p>
-                <p className="text-xs text-muted-foreground">+${wallet.pendingCash} pending</p>
+              <div className="flex flex-col gap-1">
+                <Zap className="w-8 h-8 text-green-500" />
+                <button
+                  onClick={() => setShowBuyCredits(!showBuyCredits)}
+                  className="text-xs px-2 py-1 bg-green-500/20 text-green-500 rounded hover:bg-green-500/30 transition"
+                >
+                  Buy
+                </button>
               </div>
-              <DollarSign className="w-8 h-8 text-blue-500" />
             </div>
-          </Card>
-
-          <Card className="p-4 bg-card border border-border">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground mb-1">User Rating</p>
-                <p className="text-xl font-bold text-yellow-500">{userProfile.rating}/5.0</p>
-                <p className="text-xs text-muted-foreground">{userProfile.totalTrades} trades</p>
+            {showBuyCredits && (
+              <div className="mt-3 pt-3 border-t border-border">
+                <div className="flex gap-2">
+                  <input
+                    type="number"
+                    placeholder="Amount ($)"
+                    value={buyCreditsAmount}
+                    onChange={(e) => setBuyCreditsAmount(e.target.value)}
+                    className="flex-1 px-2 py-1 text-sm bg-background border border-border rounded"
+                    min="0"
+                    step="0.01"
+                  />
+                  <button
+                    onClick={handleBuyCredits}
+                    disabled={loading}
+                    className="px-3 py-1 text-sm bg-green-500 text-white rounded hover:bg-green-600 disabled:opacity-50"
+                  >
+                    Buy
+                  </button>
+                </div>
+                <p className="text-xs text-muted-foreground mt-1">$1 = 1 credit</p>
               </div>
-              <Star className="w-8 h-8 text-yellow-500" />
-            </div>
-          </Card>
-
-          <Card className="p-4 bg-card border border-border">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground mb-1">Smart Meter</p>
-                <p className="text-xl font-bold text-purple-500">
-                  {smartMeterStatus.connected ? "Connected" : "Disconnected"}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {smartMeterStatus.availableForSale} kWh available
-                </p>
-              </div>
-              <Activity className="w-8 h-8 text-purple-500" />
-            </div>
+            )}
           </Card>
         </div>
 
@@ -401,7 +581,7 @@ export function MarketplaceView() {
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-xl font-semibold text-foreground">Dynamic Pricing</h2>
             <div className="flex items-center gap-2">
-              <RefreshCw className={cn("w-4 h-4", autoRefresh && "animate-spin")} />
+              <RefreshCw className="w-4 h-4" />
               <span className="text-sm text-muted-foreground">Live</span>
             </div>
           </div>
@@ -451,177 +631,82 @@ export function MarketplaceView() {
           </Alert>
         )}
 
+        {/* Error/Success Messages */}
+        {error && (
+          <Alert className="mb-6 border-red-500/50 bg-red-500/10">
+            <AlertTriangle className="h-4 w-4" />
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+        {success && (
+          <Alert className="mb-6 border-green-500/50 bg-green-500/10">
+            <CheckCircle className="h-4 w-4" />
+            <AlertDescription>{success}</AlertDescription>
+          </Alert>
+        )}
+
         {/* Main Marketplace Tabs */}
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="mb-6">
+        <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as any)} className="mb-6">
           <TabsList className="grid w-full grid-cols-4">
-            <TabsTrigger value="marketplace">Marketplace</TabsTrigger>
-            <TabsTrigger value="transactions">Transactions</TabsTrigger>
-            <TabsTrigger value="wallet">Wallet</TabsTrigger>
-            <TabsTrigger value="settings">Settings</TabsTrigger>
+            <TabsTrigger value="my-trades">My Trades</TabsTrigger>
+            <TabsTrigger value="available-surplus">Available Surplus</TabsTrigger>
+            <TabsTrigger value="buy-energy">Buy Energy</TabsTrigger>
+            <TabsTrigger value="sell-energy">Sell Energy</TabsTrigger>
           </TabsList>
 
-          {/* Marketplace Tab */}
-          <TabsContent value="marketplace" className="space-y-6">
-            {/* Search & Filters */}
-            <Card className="p-4 bg-card border border-border">
-              <div className="flex flex-col md:flex-row gap-4">
-                <div className="flex-1">
-                  <div className="relative">
-                    <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                    <Input
-                      placeholder="Search listings..."
-                      value={searchTerm}
-                      onChange={(e) => setSearchTerm(e.target.value)}
-                      className="pl-10"
-                    />
-                  </div>
-                </div>
-                <div className="flex gap-2">
-                  <select
-                    value={filterType}
-                    onChange={(e) => setFilterType(e.target.value as any)}
-                    className="px-3 py-2 border border-border rounded-md bg-background"
-                  >
-                    <option value="all">All Types</option>
-                    <option value="buy">Buy Orders</option>
-                    <option value="sell">Sell Orders</option>
-                  </select>
-                  <select
-                    value={filterSource}
-                    onChange={(e) => setFilterSource(e.target.value as any)}
-                    className="px-3 py-2 border border-border rounded-md bg-background"
-                  >
-                    <option value="all">All Sources</option>
-                    <option value="solar">Solar</option>
-                    <option value="wind">Wind</option>
-                    <option value="battery">Battery</option>
-                    <option value="grid">Grid</option>
-                  </select>
-                  <Button onClick={() => setShowCreateListing(true)}>
-                    <Plus className="w-4 h-4 mr-2" />
-                    Create Listing
-                  </Button>
-                </div>
-              </div>
-            </Card>
-
-            {/* Energy Listings */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {filteredListings.map((listing) => (
-                <Card key={listing.id} className="p-6 bg-card border border-border">
-                  <div className="flex items-start justify-between mb-4">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-accent/20 flex items-center justify-center">
-                        {listing.source === "solar" && <Sun className="w-5 h-5 text-yellow-500" />}
-                        {listing.source === "wind" && <Wind className="w-5 h-5 text-blue-500" />}
-                        {listing.source === "battery" && <Battery className="w-5 h-5 text-purple-500" />}
-                        {listing.source === "grid" && <Globe className="w-5 h-5 text-green-500" />}
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h3 className="font-semibold text-foreground">{listing.seller}</h3>
-                          {listing.verified && <Shield className="w-4 h-4 text-green-500" />}
-                          <Badge variant={listing.gridStability === "stable" ? "default" : "destructive"}>
-                            {listing.gridStability}
-                          </Badge>
-                        </div>
-                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                          <Star className="w-4 h-4 text-yellow-500" />
-                          <span>{listing.rating}/5.0</span>
-                          <span>•</span>
-                          <span>{listing.trades} trades</span>
-                          <span>•</span>
-                          <span>{listing.timestamp}</span>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-sm text-muted-foreground">Expires in</p>
-                      <p className="font-semibold text-foreground">{listing.expiry}</p>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-4 mb-4">
-                    <div>
-                      <p className="text-sm text-muted-foreground">Amount</p>
-                      <p className="text-lg font-semibold text-foreground">{listing.amount} kWh</p>
-                    </div>
-                    <div>
-                      <p className="text-sm text-muted-foreground">Price</p>
-                      <p className="text-lg font-semibold text-foreground">${listing.pricePerKwh}/kWh</p>
-                    </div>
-                    <div>
-                      <p className="text-sm text-muted-foreground">Total Value</p>
-                      <p className="text-lg font-semibold text-green-500">
-                        ${(listing.amount * listing.pricePerKwh).toFixed(2)}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-sm text-muted-foreground">Source</p>
-                      <p className="text-lg font-semibold text-foreground capitalize">{listing.source}</p>
-                    </div>
-                  </div>
-
-                  <div className="flex gap-2">
-                    <Button
-                      onClick={() => handleAcceptListing(listing.id)}
-                      className="flex-1"
-                      disabled={listing.sellerId === userProfile.id}
-                    >
-                      <Check className="w-4 h-4 mr-2" />
-                      {listing.type === "sell" ? "Buy" : "Sell"}
-                    </Button>
-                    <Button variant="outline" size="sm">
-                      <Settings className="w-4 h-4" />
-                    </Button>
-                  </div>
-                </Card>
-              ))}
-            </div>
-          </TabsContent>
-
-          {/* Transactions Tab */}
-          <TabsContent value="transactions" className="space-y-6">
+          {/* My Trades Tab */}
+          <TabsContent value="my-trades" className="space-y-6">
             <Card className="p-6 bg-card border border-border">
-              <h2 className="text-xl font-semibold text-foreground mb-4">Transaction History</h2>
+              <h2 className="text-xl font-semibold text-foreground mb-4">My Trade History</h2>
+              {loading && <p className="text-muted-foreground">Loading...</p>}
+              {myTrades.length === 0 && !loading && (
+                <p className="text-muted-foreground">No trades yet. Start trading to see your history here.</p>
+              )}
               <div className="space-y-4">
-                {transactions.map((transaction) => (
-                  <div key={transaction.id} className="flex items-center justify-between p-4 bg-background rounded-lg border border-border">
+                {myTrades.map((trade) => (
+                  <div key={trade.transaction_id} className="flex items-center justify-between p-4 bg-background rounded-lg border border-border">
                     <div className="flex items-center gap-4">
-                      <div className={cn(
-                        "w-10 h-10 rounded-full flex items-center justify-center",
-                        transaction.type === "buy" ? "bg-blue-500/20" : "bg-green-500/20"
-                      )}>
-                        {transaction.type === "buy" ? (
-                          <TrendingDown className="w-5 h-5 text-blue-500" />
-                        ) : (
+                      <div className={`w-10 h-10 rounded-full flex items-center justify-center ${
+                        trade.seller_id === MEMBER_ID ? "bg-green-500/20" : "bg-blue-500/20"
+                      }`}>
+                        {trade.seller_id === MEMBER_ID ? (
                           <TrendingUp className="w-5 h-5 text-green-500" />
+                        ) : (
+                          <TrendingDown className="w-5 h-5 text-blue-500" />
                         )}
                       </div>
                       <div>
                         <div className="flex items-center gap-2">
                           <span className="font-medium text-foreground">
-                            {transaction.type === "buy" ? "Bought" : "Sold"} {transaction.amount} kWh
+                            {trade.seller_id === MEMBER_ID ? "Sold" : "Bought"} {trade.energy_kwh} kWh
                           </span>
-                          <Badge variant={transaction.status === "completed" ? "default" : "secondary"}>
-                            {transaction.status}
+                          <Badge variant={trade.status === "executed" ? "default" : "secondary"}>
+                            {trade.status}
                           </Badge>
                         </div>
                         <div className="text-sm text-muted-foreground">
-                          From: {transaction.counterparty} • {transaction.timestamp}
+                          {trade.seller_id === MEMBER_ID ? `To: ${trade.buyer_id}` : `From: ${trade.seller_id}`} • 
+                          {new Date(trade.time_block).toLocaleString()}
                         </div>
-                        {transaction.blockchainHash && (
+                        {trade.transaction_hash && (
                           <div className="text-xs text-muted-foreground font-mono">
-                            Hash: {transaction.blockchainHash}
+                            Hash: {trade.transaction_hash.substring(0, 16)}...
                           </div>
                         )}
                       </div>
                     </div>
                     <div className="text-right">
-                      <p className="text-lg font-semibold text-foreground">${transaction.total.toFixed(2)}</p>
-                      <p className="text-sm text-muted-foreground">
-                        Fees: ${transaction.fees.toFixed(2)} • Tax: ${transaction.tax.toFixed(2)}
+                      <p className="text-lg font-semibold text-foreground">
+                        ${trade.seller_id === MEMBER_ID ? trade.seller_amount : trade.buyer_amount} USD
                       </p>
+                      <p className="text-sm text-muted-foreground">
+                        @ ${trade.price_per_kwh}/kWh
+                      </p>
+                      {trade.service_fee > 0 && (
+                        <p className="text-xs text-muted-foreground">
+                          Fee: ${trade.service_fee.toFixed(2)}
+                        </p>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -629,85 +714,322 @@ export function MarketplaceView() {
             </Card>
           </TabsContent>
 
-          {/* Wallet Tab */}
-          <TabsContent value="wallet" className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {/* Available Surplus Tab */}
+          <TabsContent value="available-surplus" className="space-y-6">
+            <Card className="p-6 bg-card border border-border">
+              <h2 className="text-xl font-semibold text-foreground mb-4">Available Surplus Energy</h2>
+              <p className="text-muted-foreground mb-4">Browse available energy from prosumers in your community</p>
+              
+              {loading && <p className="text-muted-foreground">Loading offers...</p>}
+              {offers.length === 0 && !loading && (
+                <p className="text-muted-foreground">No offers available at the moment.</p>
+              )}
+              
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {offers.map((offer) => (
+                  <Card key={offer.offer_id} className="p-6 bg-card border border-border">
+                    <div className="flex items-start justify-between mb-4">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-full bg-accent/20 flex items-center justify-center">
+                          <Sun className="w-5 h-5 text-yellow-500" />
+                        </div>
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <h3 className="font-semibold text-foreground">Seller: {offer.seller_id}</h3>
+                            <Badge variant="default">Active</Badge>
+                          </div>
+                          <div className="text-sm text-muted-foreground">
+                            Created: {new Date(offer.created_at).toLocaleString()}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4 mb-4">
+                      <div>
+                        <p className="text-sm text-muted-foreground">Available Surplus</p>
+                        <p className="text-lg font-semibold text-foreground">{offer.available_surplus_kw} kW</p>
+                      </div>
+                      <div>
+                        <p className="text-sm text-muted-foreground">Price</p>
+                        <p className="text-lg font-semibold text-foreground">${offer.price_per_kwh}/kWh</p>
+                      </div>
+                      <div>
+                        <p className="text-sm text-muted-foreground">Time Blocks</p>
+                        <p className="text-sm font-semibold text-foreground">
+                          {offer.time_blocks.length} blocks
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-sm text-muted-foreground">Status</p>
+                        <p className="text-sm font-semibold text-green-500 capitalize">{offer.status}</p>
+                      </div>
+                    </div>
+
+                    <div className="text-sm text-muted-foreground mb-4">
+                      <p>Next available: {offer.time_blocks[0] ? new Date(offer.time_blocks[0]).toLocaleString() : 'N/A'}</p>
+                    </div>
+                    
+                    {/* Buy Now Button - only show if not my offer */}
+                    {offer.seller_id !== MEMBER_ID && offer.status === "active" && (
+                      <Button
+                        onClick={async () => {
+                          await handleBuyNow(offer)
+                        }}
+                        disabled={loading}
+                        className="w-full mt-4"
+                        variant="default"
+                      >
+                        {loading ? "Processing..." : "Buy Now"}
+                      </Button>
+                    )}
+                  </Card>
+                ))}
+              </div>
+            </Card>
+          </TabsContent>
+
+          {/* Buy Energy Tab */}
+          <TabsContent value="buy-energy" className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {/* Create Buy Request Form */}
               <Card className="p-6 bg-card border border-border">
-                <h3 className="text-lg font-semibold text-foreground mb-4">Energy Credits</h3>
+                <h2 className="text-xl font-semibold text-foreground mb-4">Request Energy</h2>
+                <p className="text-sm text-muted-foreground mb-4">
+                  Create a request to buy energy from prosumers
+                </p>
+                
                 <div className="space-y-4">
-                  <div className="flex justify-between items-center">
-                    <span className="text-muted-foreground">Available</span>
-                    <span className="text-xl font-bold text-green-500">{wallet.energyCredits} kWh</span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-muted-foreground">Pending</span>
-                    <span className="text-lg font-semibold text-yellow-500">{wallet.pendingCredits} kWh</span>
-                  </div>
-                  <div className="w-full bg-muted rounded-full h-2">
-                    <div 
-                      className="bg-green-500 h-2 rounded-full"
-                      style={{ width: `${(wallet.energyCredits / (wallet.energyCredits + wallet.pendingCredits)) * 100}%` }}
+                  <div>
+                    <label className="text-sm font-medium text-foreground mb-2 block">
+                      Required Energy (kWh)
+                    </label>
+                    <Input
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      value={buyForm.required_energy_kwh}
+                      onChange={(e) => setBuyForm({...buyForm, required_energy_kwh: parseFloat(e.target.value) || 0})}
+                      placeholder="e.g., 10.5"
                     />
                   </div>
+                  
+                  <div>
+                    <label className="text-sm font-medium text-foreground mb-2 block">
+                      Maximum Price per kWh (USD)
+                    </label>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={buyForm.max_price_per_kwh}
+                      onChange={(e) => setBuyForm({...buyForm, max_price_per_kwh: parseFloat(e.target.value) || 0})}
+                      placeholder="e.g., 0.20"
+                    />
+                  </div>
+                  
+                  <div>
+                    <label className="text-sm font-medium text-foreground mb-2 block">
+                      Preferred Seller ID (Optional)
+                    </label>
+                    <Input
+                      type="text"
+                      value={buyForm.preferred_seller_id}
+                      onChange={(e) => setBuyForm({...buyForm, preferred_seller_id: e.target.value})}
+                      placeholder="e.g., user_002"
+                    />
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Leave empty for open market matching
+                    </p>
+                  </div>
+                  
+                  <Button 
+                    onClick={handleCreateRequest} 
+                    disabled={loading || buyForm.required_energy_kwh <= 0 || buyForm.max_price_per_kwh <= 0}
+                    className="w-full"
+                  >
+                    {loading ? "Creating..." : "Create Buy Request"}
+                  </Button>
                 </div>
               </Card>
 
+              {/* Available Offers */}
               <Card className="p-6 bg-card border border-border">
-                <h3 className="text-lg font-semibold text-foreground mb-4">Cash Balance</h3>
-                <div className="space-y-4">
-                  <div className="flex justify-between items-center">
-                    <span className="text-muted-foreground">Available</span>
-                    <span className="text-xl font-bold text-blue-500">${wallet.cashBalance}</span>
+                <h2 className="text-xl font-semibold text-foreground mb-4">Available Offers</h2>
+                {offers.length === 0 ? (
+                  <p className="text-muted-foreground">No offers available</p>
+                ) : (
+                  <div className="space-y-4">
+                    {offers.map((offer) => (
+                      <div key={offer.offer_id} className="p-4 bg-background rounded-lg border border-border">
+                        <div className="flex justify-between items-start mb-2">
+                          <div>
+                            <p className="font-medium text-foreground">Seller: {offer.seller_id}</p>
+                            <p className="text-sm text-muted-foreground">
+                              {offer.available_surplus_kw} kW @ ${offer.price_per_kwh}/kWh
+                            </p>
+                          </div>
+                          <Badge variant="default">{offer.status}</Badge>
+                        </div>
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            // Create a request and match immediately if preferred seller matches
+                            if (buyForm.preferred_seller_id === offer.seller_id || !buyForm.preferred_seller_id) {
+                              // For now, just show info - full matching would require creating request first
+                              setBuyForm({...buyForm, preferred_seller_id: offer.seller_id})
+                            }
+                          }}
+                          className="w-full mt-2"
+                        >
+                          Select This Offer
+                        </Button>
+                      </div>
+                    ))}
                   </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-muted-foreground">Pending</span>
-                    <span className="text-lg font-semibold text-yellow-500">${wallet.pendingCash}</span>
-                  </div>
-                  <div className="w-full bg-muted rounded-full h-2">
-                    <div 
-                      className="bg-blue-500 h-2 rounded-full"
-                      style={{ width: `${(wallet.cashBalance / (wallet.cashBalance + wallet.pendingCash)) * 100}%` }}
-                    />
-                  </div>
-                </div>
+                )}
               </Card>
             </div>
           </TabsContent>
 
-          {/* Settings Tab */}
-          <TabsContent value="settings" className="space-y-6">
-            <Card className="p-6 bg-card border border-border">
-              <h3 className="text-lg font-semibold text-foreground mb-4">Smart Meter Integration</h3>
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="font-medium">Auto-list surplus energy</p>
-                    <p className="text-sm text-muted-foreground">Automatically create sell orders when surplus is available</p>
+          {/* Sell Energy Tab */}
+          <TabsContent value="sell-energy" className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              {/* Current Surplus Info */}
+              <Card className="p-6 bg-card border border-border">
+                <h2 className="text-xl font-semibold text-foreground mb-4">My Current Surplus</h2>
+                {mySurplus ? (
+                  <div className="space-y-4">
+                    <div className="p-4 bg-background rounded-lg">
+                      <p className="text-sm text-muted-foreground mb-1">Available Surplus</p>
+                      <p className="text-2xl font-bold text-green-500">
+                        {mySurplus.available_surplus_kw?.toFixed(2) || 0} kW
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <p className="text-sm text-muted-foreground">Current Generation</p>
+                        <p className="text-lg font-semibold text-foreground">
+                          {mySurplus.current_generation_kw?.toFixed(2) || 0} kW
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-sm text-muted-foreground">Current Consumption</p>
+                        <p className="text-lg font-semibold text-foreground">
+                          {mySurplus.current_consumption_kw?.toFixed(2) || 0} kW
+                        </p>
+                      </div>
+                    </div>
+                    <div>
+                      <p className="text-sm text-muted-foreground">Net Balance</p>
+                      <p className={`text-lg font-semibold ${
+                        (mySurplus.net_balance_kw || 0) >= 0 ? 'text-green-500' : 'text-red-500'
+                      }`}>
+                        {mySurplus.net_balance_kw?.toFixed(2) || 0} kW
+                      </p>
+                    </div>
                   </div>
-                  <Switch checked={smartMeterStatus.autoListEnabled} />
-                </div>
-                <div className="flex items-center justify-between">
+                ) : (
+                  <p className="text-muted-foreground">Loading surplus data...</p>
+                )}
+              </Card>
+
+              {/* Create Sell Offer Form */}
+              <Card className="p-6 bg-card border border-border">
+                <h2 className="text-xl font-semibold text-foreground mb-4">List Surplus for Sale</h2>
+                <p className="text-sm text-muted-foreground mb-4">
+                  Create an offer to sell your surplus energy
+                </p>
+                
+                <div className="space-y-4">
                   <div>
-                    <p className="font-medium">Grid stability awareness</p>
-                    <p className="text-sm text-muted-foreground">Prevent trading during grid instability</p>
-                  </div>
-                  <Switch checked={true} />
-                </div>
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="font-medium">Device certification</p>
-                    <p className="text-sm text-muted-foreground">Verified smart meter connection</p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {userProfile.deviceCertification ? (
-                      <CheckCircle className="w-5 h-5 text-green-500" />
-                    ) : (
-                      <XCircle className="w-5 h-5 text-red-500" />
+                    <label className="text-sm font-medium text-foreground mb-2 block">
+                      Available Surplus (kW)
+                    </label>
+                    <Input
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      max={mySurplus?.available_surplus_kw || 0}
+                      value={sellForm.available_surplus_kw}
+                      onChange={(e) => setSellForm({...sellForm, available_surplus_kw: parseFloat(e.target.value) || 0})}
+                      placeholder={`Max: ${mySurplus?.available_surplus_kw?.toFixed(1) || 0} kW`}
+                    />
+                    {mySurplus && (
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Available: {mySurplus.available_surplus_kw?.toFixed(2) || 0} kW
+                      </p>
                     )}
-                    <span className="text-sm">{userProfile.deviceCertification ? "Verified" : "Not Verified"}</span>
                   </div>
+                  
+                  <div>
+                    <label className="text-sm font-medium text-foreground mb-2 block">
+                      Price per kWh (USD)
+                    </label>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={sellForm.price_per_kwh}
+                      onChange={(e) => setSellForm({...sellForm, price_per_kwh: parseFloat(e.target.value) || 0})}
+                      placeholder="e.g., 0.15"
+                    />
+                    {marketplaceStats && (
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Suggested: ${(marketplaceStats.current_price || marketplaceStats.price_24h?.current || 0.15).toFixed(2)}/kWh
+                        {marketplaceStats.price_24h && (
+                          <span className="ml-2">
+                            (24h avg: ${marketplaceStats.price_24h.average.toFixed(2)}/kWh)
+                          </span>
+                        )}
+                      </p>
+                    )}
+                  </div>
+                  
+                  <div className="p-3 bg-muted rounded-lg">
+                    <p className="text-sm text-muted-foreground mb-1">Time Blocks</p>
+                    <p className="text-xs text-muted-foreground">
+                      Energy will be available 4-8 hours from now (automatically calculated)
+                    </p>
+                  </div>
+                  
+                  <Button 
+                    onClick={handleCreateOffer} 
+                    disabled={loading || sellForm.available_surplus_kw <= 0 || sellForm.price_per_kwh <= 0}
+                    className="w-full"
+                  >
+                    {loading ? "Creating..." : "Create Sell Offer"}
+                  </Button>
                 </div>
-              </div>
+              </Card>
+            </div>
+
+            {/* My Active Offers */}
+            <Card className="p-6 bg-card border border-border">
+              <h2 className="text-xl font-semibold text-foreground mb-4">My Active Offers</h2>
+              {offers.filter(o => o.seller_id === MEMBER_ID).length === 0 ? (
+                <p className="text-muted-foreground">No active offers</p>
+              ) : (
+                <div className="space-y-4">
+                  {offers.filter(o => o.seller_id === MEMBER_ID).map((offer) => (
+                    <div key={offer.offer_id} className="p-4 bg-background rounded-lg border border-border">
+                      <div className="flex justify-between items-start">
+                        <div>
+                          <p className="font-medium text-foreground">
+                            {offer.available_surplus_kw} kW @ ${offer.price_per_kwh}/kWh
+                          </p>
+                          <p className="text-sm text-muted-foreground">
+                            Status: {offer.status} • Created: {new Date(offer.created_at).toLocaleString()}
+                          </p>
+                        </div>
+                        <Badge variant={offer.status === "active" ? "default" : "secondary"}>
+                          {offer.status}
+                        </Badge>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </Card>
           </TabsContent>
         </Tabs>
